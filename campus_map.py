@@ -9,6 +9,7 @@ from nicegui import app, ui
 
 ASSETS = Path(__file__).resolve().parent / 'assets'
 GEOMETRY = json.loads((ASSETS / 'geometry.json').read_text(encoding='utf-8'))
+ROUTE_COLOR = '#2563EB'
 app.add_static_files('/navigation-map', ASSETS)
 
 MAP_CSS = """
@@ -23,7 +24,6 @@ MAP_CSS = """
 .campus-art .main { stroke: #45695e; stroke-width: 2.5; opacity: .62; }
 .campus-art .minor { stroke: #586965; stroke-width: 2; stroke-dasharray: 4 5; opacity: .65; }
 .campus-art .hit { stroke: transparent; stroke-width: 12; }
-.campus-art .road:hover .line, .campus-art .road:focus .line { stroke: #b57428; opacity: 1; stroke-width: 4; }
 .campus-art .outline { fill: #718d83; fill-opacity: .13; stroke: #526f64; stroke-width: 1.3; }
 .campus-art .symbol { fill: #fffefa; stroke: #416259; stroke-width: 1.7; }
 .campus-art .place-label { font: 700 12px Arial, sans-serif; fill: #25493e; pointer-events: none; }
@@ -107,7 +107,7 @@ class CampusMap:
         self.choice.set_visibility(False)
         with ui.row().classes('items-center gap-x-4 gap-y-1').style('font-size:12px;color:#50635c'):
             for label, line in [('大路', 'solid #45695e'), ('小路', 'dashed #586965'),
-                                ('规划路线', 'solid #087653'), ('封闭方向', 'dashed #b33e40')]:
+                                ('规划路线', f'solid {ROUTE_COLOR}'), ('封闭方向', 'dashed #b33e40')]:
                 with ui.row().classes('items-center gap-1'):
                     ui.element('span').style(f'width:18px;border-top:3px {line}')
                     ui.label(label)
@@ -265,7 +265,7 @@ class CampusMap:
             for rid in highlighted:
                 d = self.lines[rid][1]
                 svg_node('path', d=d, stroke='white', **{'stroke-width': 7})
-                svg_node('path', d=d, stroke='#087653', **{'stroke-width': 4.5})
+                svg_node('path', d=d, stroke=ROUTE_COLOR, **{'stroke-width': 4.5})
             for rid, road in self.roads.items():
                 a, b = road['from'], road['to']
                 forward, back = (a, b) in closures, (b, a) in closures

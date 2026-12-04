@@ -105,7 +105,7 @@ class NavigationPage:
                     heading("校园地图")
                     ui.label("道路分类、距离与坡度为演示数据").classes("quiet")
                 self.pick = option_row("在地图上选择", {"start":"起点", "end":"终点", "via":"途经点"}, "start")
-                self.map = CampusMap(self.data, self.select_place, self.select_road)
+                self.map = CampusMap(self.data, self.select_place, self.toggle_road_highlight)
                 with ui.element("div").classes("map-ends"):
                     self.map_start = ui.label()
                     self.map_end = ui.label()
@@ -257,6 +257,13 @@ class NavigationPage:
                     ui.button("恢复全部封路", on_click=self.reopen_all).props("flat")
                 self.closure_label = ui.label().classes("quiet")
         self.road_feedback = ui.label().props("role=status aria-live=polite").classes("quiet road-feedback")
+
+    def toggle_road_highlight(self, road_id):
+        if self.selected_road == road_id and self.highlight_selected_road:
+            self.highlight_selected_road = False
+            self.draw_map()
+        else:
+            self.select_road(road_id)
 
     def select_road(self, road_id):
         if self.selected_road == road_id and self.highlight_selected_road:
