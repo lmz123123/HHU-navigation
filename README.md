@@ -9,7 +9,7 @@
 | `app.py` | 程序入口。创建网页和路线规划面板，接收起终点、途经点和路线偏好，显示查询结果。 |
 | `campus_map.py` | 绘制校园地图、建筑轮廓和道路，处理地图选点、缩放以及路线高亮。 |
 | `navigation.py` | 用 Python 的 `ctypes` 调用 C++ 动态库，把查询条件传给路线引擎，再读回路线、距离和耗时。 |
-| `cpp/navigation.cpp` | 路线引擎源码。用邻接表和 Dijkstra 算法计算路线，处理途经顺序、步行和骑行、坡度及临时封路。 |
+| `cpp/navigation.cpp` | 路线引擎源码。用邻接表和 Dijkstra 算法计算路线，处理途经顺序、步行和骑行、道路类型及临时封路。 |
 | `assets/campus-plan.jpg` | 浏览器中显示的校园规划底图。 |
 | `assets/geometry.json` | 保存地图上的建筑轮廓和道路坐标，用来对齐可点击区域和路线。 |
 | `build_native.py` | 调用本机 C++17 编译器。Windows 上生成 `native/navigation.dll`，供 `navigation.py` 加载。 |
