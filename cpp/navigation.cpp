@@ -41,32 +41,52 @@ constexpr Place places[] = {
 };
 
 // 从、至、米数、大路；其后可选正向坡度、固定延时（秒）、台阶。
+// 底图约 64 像素对应 100 米。既有米数向折线估算值小幅修正（每段最多 15%）。
 constexpr Road roads[] = {
-    {0, 5, 180, 1}, {0, 11, 240, 1}, {0, 16, 300, 1, 3}, {1, 15, 160, 0, 0, 0, 1},
-    {1, 14, 220, 1}, {1, 8, 320, 0, 0, 90, 1}, {2, 17, 230, 1}, {2, 18, 180, 1},
-    {2, 21, 100, 1}, {3, 20, 340, 1}, {3, 22, 210, 1}, {3, 23, 420, 0},
-    {5, 4, 120, 1}, {5, 11, 150, 0}, {5, 24, 190, 0}, {5, 8, 260, 1},
-    {4, 6, 110, 1}, {4, 7, 155, 1}, {4, 24, 200, 0}, {6, 7, 145, 0},
-    {6, 16, 220, 1}, {6, 17, 190, 1}, {6, 24, 130, 0}, {7, 9, 290, 1},
-    {7, 18, 320, 1}, {7, 22, 210, 1, -3.5}, {7, 24, 130, 1}, {8, 9, 150, 1},
-    {8, 12, 200, 1, 4.5}, {8, 15, 190, 1}, {9, 10, 150, 1, 5.5}, {9, 14, 210, 1},
-    {10, 20, 160, 1}, {10, 22, 410, 0}, {12, 13, 150, 1}, {13, 14, 250, 1},
-    {13, 15, 180, 0}, {14, 20, 160, 0}, {16, 17, 170, 1, -2.5}, {17, 18, 220, 0},
-    {18, 19, 170, 1}, {18, 21, 130, 0}, {19, 23, 210, 1}, {20, 22, 520, 0},
-    {22, 23, 160, 1}, {22, 24, 190, 0}, {4, 8, 235, 1}, {6, 21, 300, 0},
-    {7, 3, 240, 1}, {12, 11, 225, 1}, {4, 19, 450, 1},
+    {0, 5, 207, 1}, {0, 11, 251, 1}, {0, 16, 321, 1, 3}, {1, 15, 184, 0, 0, 0, 1},
+    {1, 14, 217, 1}, {1, 8, 368, 0, 0, 90, 1}, {2, 17, 264, 1}, {2, 18, 188, 1},
+    {2, 21, 89, 1}, {3, 20, 381, 1}, {3, 22, 241, 1}, {3, 23, 483, 0},
+    {5, 4, 127, 1}, {5, 11, 160, 0}, {5, 24, 218, 0}, {5, 8, 244, 1},
+    {4, 6, 126, 1}, {4, 7, 178, 1}, {4, 24, 230, 0}, {6, 7, 166, 0},
+    {6, 16, 253, 1}, {6, 17, 218, 1}, {6, 24, 120, 0}, {7, 9, 382, 1},
+    {7, 18, 423, 1}, {7, 22, 266, 1, -3.5}, {7, 24, 149, 1}, {8, 9, 153, 1},
+    {8, 12, 207, 1, 4.5}, {8, 15, 218, 1}, {9, 10, 172, 1, 5.5}, {9, 14, 220, 1},
+    {10, 20, 184, 1}, {10, 22, 541, 0}, {12, 13, 172, 1}, {13, 14, 287, 1},
+    {13, 15, 207, 0}, {14, 20, 143, 0}, {16, 17, 145, 1, -2.5}, {17, 18, 226, 0},
+    {18, 19, 164, 1}, {18, 21, 142, 0}, {19, 23, 209, 1}, {20, 22, 598, 0},
+    {22, 23, 158, 1}, {22, 24, 162, 0}, {4, 8, 252, 1}, {6, 21, 345, 0},
+    {7, 3, 243, 1}, {12, 11, 192, 1}, {4, 19, 457, 1},
+    {14, 15, 40, 0}, {8, 10, 55, 0}, {18, 23, 40, 0}, {19, 22, 140, 0},
+    {4, 9, 303, 1}, {4, 23, 497, 1},
 };
 
 constexpr int place_count = std::size(places);
 constexpr int road_count = std::size(roads);
 constexpr int max_stops = 5;
+constexpr int library_id = 4;
 constexpr double infinity = std::numeric_limits<double>::infinity();
 enum class Preference { distance, time, accessible };
+
+struct RouteCost {
+    int library_visits = 0;
+    double weight = 0;
+};
+
+// 骑行优先减少经过图书馆的次数，再按用户选择的路线偏好比较。
+bool operator<(const RouteCost& left, const RouteCost& right) {
+    if (left.weight == infinity || right.weight == infinity) return left.weight < right.weight;
+    if (left.library_visits != right.library_visits) return left.library_visits < right.library_visits;
+    return left.weight < right.weight;
+}
+
+RouteCost operator+(const RouteCost& left, const RouteCost& right) {
+    return {left.library_visits + right.library_visits, left.weight + right.weight};
+}
 
 struct Arc {
     Segment segment;
     int next;
-    double cost;
+    RouteCost cost;
 };
 struct Graph {
     std::array<int, place_count> head;
@@ -96,12 +116,18 @@ Graph build_graph(bool bike, Preference preference, const std::array<double, roa
                 double uphill = std::max(0.0, slope);
                 cost *= 1 + (bike ? 12 : 6) * uphill + 2 * std::abs(slope);
             }
+            // 步行在路线接近时优先经过图书馆。优惠只用于比较路线，实际距离和耗时照常计算。
+            if (!bike && to == library_id) {
+                const double bonus = preference == Preference::time ? 20 : 25;
+                cost -= std::min(bonus, cost / 2);
+            }
             if (closed[from][to] || (bike && (!road.main || road.stairs))
                     || (preference == Preference::accessible && road.stairs)) {
                 cost = infinity;
             }
             int index = 2 * i + direction;
-            graph.arcs[index] = {{from, to, i, road.distance, seconds, grade}, graph.head[from], cost};
+            graph.arcs[index] = {{from, to, i, road.distance, seconds, grade}, graph.head[from],
+                                 {bike && to == library_id, cost}};
             graph.head[from] = index;
         }
     }
@@ -109,27 +135,27 @@ Graph build_graph(bool bike, Preference preference, const std::array<double, roa
 }
 
 struct Paths {
-    std::array<double, place_count> cost;
+    std::array<RouteCost, place_count> cost;
     std::array<int, place_count> previous;
 };
 
 Paths shortest_paths(const Graph& graph, int start) {
     Paths paths;
-    paths.cost.fill(infinity);
+    paths.cost.fill({0, infinity});
     paths.previous.fill(-1);
-    paths.cost[start] = 0;
+    paths.cost[start] = {};
     std::array<bool, place_count> visited{};
     for (int step = 0; step < place_count; ++step) {
         int current = -1;
         for (int i = 0; i < place_count; ++i) {
             if (!visited[i] && (current == -1 || paths.cost[i] < paths.cost[current])) current = i;
         }
-        if (current < 0 || paths.cost[current] == infinity) break;
+        if (current < 0 || paths.cost[current].weight == infinity) break;
         visited[current] = true;
         for (int i = graph.head[current]; i != -1; i = graph.arcs[i].next) {
             const Arc& arc = graph.arcs[i];
             int to = arc.segment.to;
-            double candidate = paths.cost[current] + arc.cost;
+            const RouteCost candidate = paths.cost[current] + arc.cost;
             if (candidate < paths.cost[to]) {
                 paths.cost[to] = candidate;
                 paths.previous[to] = i;
@@ -144,22 +170,22 @@ bool sort_stops(const std::array<Paths, place_count>& paths, int start, int end,
                 int* stops, int count) {
     std::array<int, max_stops> indices{}, best{};
     for (int i = 0; i < count; ++i) indices[i] = i;
-    double best_cost = infinity;
+    RouteCost best_cost{0, infinity};
     do {
         int current = start;
-        double cost = 0;
+        RouteCost cost;
         for (int i = 0; i < count; ++i) {
             int next = stops[indices[i]];
-            cost += paths[current].cost[next];
+            cost = cost + paths[current].cost[next];
             current = next;
         }
-        cost += paths[current].cost[end];
+        cost = cost + paths[current].cost[end];
         if (cost < best_cost) {
             best_cost = cost;
             for (int i = 0; i < count; ++i) best[i] = stops[indices[i]];
         }
     } while (std::next_permutation(indices.begin(), indices.begin() + count));
-    if (best_cost == infinity) return false;
+    if (best_cost.weight == infinity) return false;
     std::copy_n(best.begin(), count, stops);
     return true;
 }
@@ -218,7 +244,7 @@ NAV_EXPORT int nav_plan(int start, int end, int* stops, int stop_count, int bike
     int written = 0, source = start;
     for (int leg = 0; leg <= stop_count; ++leg) {
         int target = leg < stop_count ? stops[leg] : end;
-        if (paths[source].cost[target] == infinity) return -1;
+        if (paths[source].cost[target].weight == infinity) return -1;
         // 沿前驱弧倒推，再按从起点到终点的方向写入输出缓冲区。
         std::array<int, place_count - 1> reverse_path;
         int length = 0;
