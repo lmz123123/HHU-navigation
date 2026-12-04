@@ -41,6 +41,54 @@ def path_data(points):
     return 'M' + 'L'.join(f'{x:g} {y:g}' for x, y in points)
 
 
+def last_intersection(a, b, start, end):
+    """返回前进线段与已有线段最后相交的位置比例，包括重合的情况。"""
+    ax, ay = a[0] - start[0], a[1] - start[1]
+    ux, uy = b[0] - a[0], b[1] - a[1]
+    vx, vy = end[0] - start[0], end[1] - start[1]
+    cross = vx * uy - vy * ux
+    offset = ax * vy - ay * vx
+    if abs(cross) > 1e-9:
+        fraction = (ax * uy - ay * ux) / cross
+        along_existing = offset / cross
+        if -1e-9 <= fraction <= 1 + 1e-9 and -1e-9 <= along_existing <= 1 + 1e-9:
+            return min(1, max(0, fraction))
+        return None
+    if abs(offset) > 1e-9:
+        return None
+    length_sq = vx * vx + vy * vy
+    first = (ax * vx + ay * vy) / length_sq
+    last = first + (ux * vx + uy * vy) / length_sq
+    overlap_end = min(1, max(first, last))
+    if overlap_end >= max(0, min(first, last)):
+        return overlap_end
+    return None
+
+
+def append_route_point(points, point):
+    if not points:
+        points.append(point)
+        return
+    start = points[-1]
+    if start == point:
+        return
+
+    # 经过共用路口时，从最后一个交点继续，去掉走到中间地点再折返的线条。
+    fraction = 0
+    cut = None
+    for index, (a, b) in enumerate(zip(points, points[1:])):
+        hit = last_intersection(a, b, start, point)
+        if hit is not None and hit > fraction + 1e-9:
+            fraction, cut = hit, index
+    if cut is not None:
+        del points[cut + 1:]
+        join = tuple(s + fraction * (p - s) for s, p in zip(start, point))
+        if points[-1] != join:
+            points.append(join)
+    if points[-1] != point:
+        points.append(point)
+
+
 def arrow_path(points, reverse):
     """把箭头放在最长直线段，避免箭头覆盖建筑。"""
     a, b = max(zip(points, points[1:]),
@@ -253,6 +301,26 @@ class CampusMap:
             self.changing_choice = False
         self.on_road(selected)
 
+    def _route_path(self, route):
+        parts = []
+        points = []
+        stops = iter(route['waypoints'])
+        next_stop = next(stops, None)
+        for segment in route['segments']:
+            road_id = segment['road']
+            line, _ = self.lines[road_id]
+            if segment['from'] != self.roads[road_id]['from']:
+                line = reversed(line)
+            for point in line:
+                append_route_point(points, tuple(point))
+            if segment['to'] == next_stop:
+                parts.append(path_data(points))
+                points = []
+                next_stop = next(stops, None)
+        if points:
+            parts.append(path_data(points))
+        return ''.join(parts)
+
     def update(self, start, end, waypoints, route, closures, selected_road=None, *, highlight_selected_road=True):
         self.selected_road = selected_road
         if self.choice.visible and selected_road not in self.choice.options:
@@ -261,9 +329,8 @@ class CampusMap:
         with self.accents:
             if highlight_selected_road and selected_road is not None:
                 svg_node('path', d=self.lines[selected_road][1], stroke='#d29435', **{'stroke-width': 9})
-            highlighted = {s['road'] for s in route['segments']} if route else set()
-            for rid in highlighted:
-                d = self.lines[rid][1]
+            d = self._route_path(route) if route else ''
+            if d:
                 svg_node('path', d=d, stroke='white', **{'stroke-width': 7})
                 svg_node('path', d=d, stroke=ROUTE_COLOR, **{'stroke-width': 4.5})
             for rid, road in self.roads.items():
