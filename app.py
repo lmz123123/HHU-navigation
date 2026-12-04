@@ -5,7 +5,7 @@ import argparse
 from nicegui import ui
 
 from campus_map import CampusMap
-from navigation import catalog, plan
+from navigation import catalog, find_place, plan
 
 
 STYLE = """
@@ -95,7 +95,15 @@ class NavigationPage:
                 with ui.element("div").classes("section-head"):
                     heading("校园地图")
                     ui.label("道路分类和距离为演示数据").classes("quiet")
-                self.pick = option_row("在地图上选择", {"start":"起点", "end":"终点", "via":"途经点"}, "start")
+                self.pick = option_row("将地点设为", {"start":"起点", "end":"终点", "via":"途经点"}, "start")
+                with ui.row().classes("w-full items-center gap-2"):
+                    self.place_search = ui.input("完整地点名称", placeholder="例如图书馆").props(
+                        "outlined dense").classes("grow min-w-0")
+                    self.place_search.on(
+                        "keydown.enter", self.search_place,
+                        js_handler="event => { if (!event.isComposing && event.keyCode !== 229) emit(); }",
+                    )
+                    ui.button("检索", icon="search", on_click=self.search_place).props("outline").classes("action")
                 self.map = CampusMap(self.data, self.select_place, self.toggle_road_highlight)
                 with ui.element("div").classes("map-ends"):
                     self.map_start = ui.label()
@@ -143,6 +151,13 @@ class NavigationPage:
             self.query()
         else:
             self.draw_map()
+
+    def search_place(self):
+        place = find_place(self.place_search.value or "")
+        if place is None:
+            ui.notify("未找到地点，请输入完整名称。", type="warning")
+            return
+        self.select_place(place)
 
     def select_place(self, place):
         if self.pick.value == "via":
@@ -194,6 +209,7 @@ class NavigationPage:
         self.reset_button.disable()
         self.result.clear()
         self.status.set_text(QUERY_PROMPT)
+        self.place_search.set_value("")
         self.start.set_value(None)
         self.end.set_value(None)
 

@@ -51,6 +51,11 @@ def _library():
     int_ptr = ct.POINTER(ct.c_int)
     lib.nav_places.argtypes = [int_ptr]
     lib.nav_places.restype = ct.POINTER(_Place)
+    try:
+        lib.nav_find_place.argtypes = [ct.c_char_p]
+    except AttributeError as exc:
+        raise RuntimeError("导航算法库版本过旧。请运行 python build_native.py 重新编译。") from exc
+    lib.nav_find_place.restype = ct.c_int
     lib.nav_roads.argtypes = [int_ptr]
     lib.nav_roads.restype = ct.POINTER(_Road)
     lib.nav_plan.argtypes = [
@@ -79,6 +84,15 @@ def catalog():
         for i, r in enumerate(road_table[:count.value])
     ]
     return {"places": places, "roads": roads}
+
+
+def find_place(name: str) -> int | None:
+    """按完整名称查找地点编号，忽略首尾空白。"""
+    name = name.strip()
+    if not name or "\0" in name:
+        return None
+    place_id = _library().nav_find_place(name.encode("utf-8"))
+    return place_id if place_id >= 0 else None
 
 
 def plan(start, end, waypoints=(), mode="walk", preference="distance", auto=False, closures=()):

@@ -4,6 +4,8 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <string_view>
+#include <unordered_map>
 
 #ifdef _WIN32
 #define NAV_EXPORT extern "C" __declspec(dllexport)
@@ -185,6 +187,20 @@ bool sort_stops(const std::array<Paths, place_count>& paths, int start, int end,
 NAV_EXPORT const Place* nav_places(int* count) {
     *count = place_count;
     return places;
+}
+
+NAV_EXPORT int nav_find_place(const char* name) {
+    if (!name) return -1;
+    static const auto name_index = [] {
+        std::unordered_map<std::string_view, int> index;
+        index.reserve(place_count);
+        for (int id = 0; id < place_count; ++id) {
+            index.emplace(places[id].name, id);
+        }
+        return index;
+    }();
+    const auto match = name_index.find(name);
+    return match == name_index.end() ? -1 : match->second;
 }
 
 NAV_EXPORT const Road* nav_roads(int* count) {
