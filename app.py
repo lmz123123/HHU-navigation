@@ -49,6 +49,7 @@ body {background:#f3f5f0; color:#1e302d; font-family:Inter,'Microsoft YaHei',san
 """
 
 FIELD = "outlined dense options-dense"
+QUERY_PROMPT = "选择起点和终点后可查询路线。"
 
 
 def duration(seconds):
@@ -87,6 +88,7 @@ class NavigationPage:
         self.has_query = False
         self.route = None
         self.selected_road = self.data["roads"][0]["id"]
+        self.highlight_selected_road = False
 
     def build(self):
         ui.colors(primary="#22644f", secondary="#586d63", negative="#a43835")
@@ -110,9 +112,9 @@ class NavigationPage:
             with ui.element("section").classes("pane"):
                 heading("路线规划")
                 with ui.element("div").classes("endpoint-grid"):
-                    self.start = ui.select(self.names, label="起点", value=1, with_input=True,
+                    self.start = ui.select(self.names, label="起点", with_input=True,
                                            on_change=self.change_route).props(FIELD)
-                    self.end = ui.select(self.names, label="终点", value=4, with_input=True,
+                    self.end = ui.select(self.names, label="终点", with_input=True,
                                          on_change=self.change_route).props(FIELD)
                 self.travel = option_row("出行方式", {"walk":"步行", "bike":"骑行（仅大路）"},
                                          "walk", self.change_route)
@@ -122,8 +124,13 @@ class NavigationPage:
                                         "fixed", self.change_route)
                 self.via = ui.select(self.names, label="途经点（最多 5 个）", value=[], multiple=True,
                                      with_input=True, on_change=self.change_waypoints).props(FIELD + " use-chips")
-                ui.button("查询路线", icon="route", on_click=self.query).props("unelevated").classes("action")
-                self.status = ui.label("选择地点后可查询路线。").props('role=status aria-live=polite').classes("quiet")
+                with ui.row().classes("gap-2"):
+                    self.query_button = ui.button("查询路线", icon="route", on_click=self.query).props(
+                        "unelevated").classes("action grow")
+                    self.reset_button = ui.button("重置", color="secondary", on_click=self.reset_query).props(
+                        "outline").classes("action")
+                    self.reset_button.disable()
+                self.status = ui.label(QUERY_PROMPT).props('role=status aria-live=polite').classes("quiet")
                 self.result = ui.column().classes("w-full gap-3")
             with ui.element("section").classes("pane settings-pane"):
                 heading("道路设置")
@@ -133,10 +140,12 @@ class NavigationPage:
 
     def draw_map(self):
         start, end = self.start.value, self.end.value
-        self.map_start.set_text(f"起点　{self.names[start]}")
-        self.map_end.set_text(f"终点　{self.names[end]}")
+        self.query_button.set_enabled(start is not None and end is not None)
+        self.map_start.set_text(f"起点　{self.names.get(start, '未选择')}")
+        self.map_end.set_text(f"终点　{self.names.get(end, '未选择')}")
         order = self.route["waypoints"] if self.route else self.waypoints
-        self.map.update(start, end, order, self.route, self.closures, self.selected_road)
+        self.map.update(start, end, order, self.route, self.closures, self.selected_road,
+                        highlight_selected_road=self.highlight_selected_road)
 
     def change_route(self):
         if self.has_query:
@@ -168,6 +177,7 @@ class NavigationPage:
 
     def query(self):
         self.has_query = True
+        self.reset_button.enable()
         self.result.clear()
         try:
             self.route = plan(self.start.value, self.end.value, self.waypoints, self.travel.value,
@@ -186,6 +196,15 @@ class NavigationPage:
                 self.status.set_text(" → ".join(self.names[i] for i in sequence))
                 self.show_result()
         self.draw_map()
+
+    def reset_query(self):
+        self.has_query = False
+        self.route = None
+        self.reset_button.disable()
+        self.result.clear()
+        self.status.set_text(QUERY_PROMPT)
+        self.start.set_value(None)
+        self.end.set_value(None)
 
     def show_result(self):
         route = self.route
@@ -240,12 +259,14 @@ class NavigationPage:
         self.road_feedback = ui.label().props("role=status aria-live=polite").classes("quiet road-feedback")
 
     def select_road(self, road_id):
-        if self.selected_road == road_id:
+        if self.selected_road == road_id and self.highlight_selected_road:
             return
-        self.selected_road = road_id
-        self.road_select.set_value(road_id)
-        self.road_feedback.set_text("")
-        self.update_road_fields(reset_direction=True)
+        self.highlight_selected_road = True
+        if self.selected_road != road_id:
+            self.selected_road = road_id
+            self.road_select.set_value(road_id)
+            self.road_feedback.set_text("")
+            self.update_road_fields(reset_direction=True)
         self.draw_map()
 
     def update_road_fields(self, reset_direction=False):

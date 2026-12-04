@@ -253,13 +253,13 @@ class CampusMap:
             self.changing_choice = False
         self.on_road(selected)
 
-    def update(self, start, end, waypoints, route, closures, selected_road=None):
+    def update(self, start, end, waypoints, route, closures, selected_road=None, *, highlight_selected_road=True):
         self.selected_road = selected_road
         if self.choice.visible and selected_road not in self.choice.options:
             self.choice.set_visibility(False)
         self.accents.clear()
         with self.accents:
-            if selected_road is not None:
+            if highlight_selected_road and selected_road is not None:
                 svg_node('path', d=self.lines[selected_road][1], stroke='#d29435', **{'stroke-width': 9})
             highlighted = {s['road'] for s in route['segments']} if route else set()
             for rid in highlighted:
@@ -276,8 +276,10 @@ class CampusMap:
                         svg_node('path', d=arrow_path(points, reverse=back), stroke='#b33e40',
                                  **{'stroke-width': 4, 'marker-end': f'url(#{self.arrow_id})'})
         stops = {v: (str(i), '#986311') for i, v in enumerate(waypoints, 1)}
-        stops[start] = ('起', '#0a7056')
-        stops[end] = ('终', '#a44c3e')
+        if start is not None:
+            stops[start] = ('起', '#0a7056')
+        if end is not None:
+            stops[end] = ('终', '#a44c3e')
         for pid, (group, circle, label) in self.place_views.items():
             text, color = stops.get(pid, (str(pid + 1), ''))
             group.classes(add='stop' if color else None, remove=None if color else 'stop')
