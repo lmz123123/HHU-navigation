@@ -18,16 +18,16 @@ export type road_polyline = {
 };
 
 export const map_view_box = {
-  min_x: 217,
-  min_y: 141,
-  width: 995,
-  height: 783,
-  image_width: 1474,
-  image_height: 959,
+  min_x: 110,
+  min_y: 30,
+  width: 1350,
+  height: 1180,
+  image_width: 1491,
+  image_height: 1260,
 } as const;
 
 const intersection_epsilon = 1e-9;
-const road_hit_radius_squared = 36;
+const road_hit_radius_squared = 64;
 const arrow_start_fraction = 0.4;
 const arrow_end_fraction = 0.64;
 
@@ -172,7 +172,10 @@ export function build_route_svg_path(
     }
 
     const next_waypoint: place_id | undefined = route.ordered_waypoints[waypoint_cursor];
-    if (next_waypoint !== undefined && segment.to === next_waypoint) {
+    if (
+      next_waypoint !== undefined &&
+      (catalog.places[next_waypoint]?.entrances.includes(segment.to) ?? segment.to === next_waypoint)
+    ) {
       path_parts.push(build_svg_path_data(active_points));
       active_points = [];
       waypoint_cursor += 1;
@@ -225,7 +228,7 @@ export function build_one_way_arrow_path(points: readonly point_2d[], reverse: b
 }
 
 /**
- * 判断点击位置到线段的距离是否在命中半径（6px）以内。
+ * 判断点击位置到线段的距离是否在命中半径（8px）以内。
  *
  * # Arguments
  * - `x`: 点击的 SVG X 坐标。

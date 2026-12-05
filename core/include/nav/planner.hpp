@@ -2,18 +2,18 @@
 #define nav_planner_hpp
 
 #include "nav/campus_catalog.hpp"
-#include "nav/closure_set.hpp"
 
 namespace nav {
 
 /// 路线规划请求（不含指针，直接放进 WASM 线性内存供前端填写）。
+/// `blocked[u]` 的第 `v` 位为 1 表示有向边 `u -> v` 临时封路。
 struct plan_request {
   place_id start;
   place_id end;
   routing_policy policy;
   waypoint_order order;
   waypoint_list waypoints;
-  closure_set closures;
+  place_bitset blocked[max_places];
 };
 
 struct planned_route {

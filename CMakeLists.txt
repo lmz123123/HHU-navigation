@@ -73,6 +73,8 @@ if(CMAKE_SYSTEM_PROCESSOR STREQUAL "wasm32")
             --export-dynamic
             --gc-sections
             --strip-debug
+            -z
+            stack-size=262144
             -O2
             $<TARGET_OBJECTS:campus_nav_wasm_objects>
             -o "${_wasm_build_artifact}"

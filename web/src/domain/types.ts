@@ -25,6 +25,8 @@ export type place_info = {
   readonly id: place_id;
   readonly name: string;
   readonly stop_minutes: minutes;
+  readonly is_junction: boolean;
+  readonly entrances: readonly place_id[];
 };
 
 export type road_info = {

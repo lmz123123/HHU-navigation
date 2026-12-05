@@ -9,8 +9,8 @@ static_assert(sizeof(nav::map_summary) == 2u * sizeof(uint32_t));
 static_assert(sizeof(nav::map_load_outcome) == 3u * sizeof(uint32_t));
 static_assert(offsetof(nav::map_load_outcome, payload) == sizeof(uint32_t));
 static_assert(sizeof(nav::route_segment) == 5u * sizeof(uint32_t));
-static_assert(sizeof(nav::plan_request) == (11u + nav::max_places) * sizeof(uint32_t));
-static_assert(offsetof(nav::plan_request, closures) == (6u + nav::max_waypoints) * sizeof(uint32_t));
+static_assert(sizeof(nav::plan_request) == (11u + nav::max_places * nav::place_bitset::word_count) * sizeof(uint32_t));
+static_assert(offsetof(nav::plan_request, blocked) == (6u + nav::max_waypoints) * sizeof(uint32_t));
 static_assert(offsetof(nav::plan_outcome, payload) == sizeof(uint32_t));
 static_assert(offsetof(nav::planned_route, segments) == (4u + nav::max_waypoints) * sizeof(uint32_t));
 

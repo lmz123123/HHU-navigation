@@ -5,9 +5,9 @@
 
 namespace nav {
 
-inline constexpr uint32_t max_places = 32u;
-inline constexpr uint32_t max_roads = 128u;
-inline constexpr uint32_t max_place_degree = 12u;
+inline constexpr uint32_t max_places = 128u;
+inline constexpr uint32_t max_roads = 256u;
+inline constexpr uint32_t max_place_degree = 8u;
 inline constexpr uint32_t max_waypoints = 5u;
 inline constexpr uint32_t max_legs = max_waypoints + 1u;
 inline constexpr uint32_t max_path_edges_per_leg = max_places - 1u;
@@ -73,6 +73,7 @@ struct route_totals {
 };
 
 using waypoint_list = fixed_vec<place_id, max_waypoints>;
+using place_bitset = bitset<max_places>;
 
 /// 路径代价，比较时先看经过图书馆次数，次数相同再看权重。
 /// `UINT32_MAX` 表示不可达，因此 `<` 天然满足有限代价小于不可达。

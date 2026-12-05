@@ -1,15 +1,17 @@
 import type { campus_geometry_data, place_geometry, point_2d } from "../domain/geometry";
-import type {
-  campus_catalog,
-  centimeters,
-  minutes,
-  place_id,
-  place_info,
-  plan_outcome,
-  plan_request,
-  road_id,
-  road_info,
-  seconds,
+import {
+  max_waypoint_count,
+  type campus_catalog,
+  type centimeters,
+  type minutes,
+  type place_id,
+  type place_info,
+  type plan_outcome,
+  type plan_request,
+  type planned_route,
+  type road_id,
+  type road_info,
+  type seconds,
 } from "../domain/types";
 import {
   decode_map_load_result,
@@ -33,8 +35,16 @@ type raw_campus_json = {
   readonly places: readonly {
     readonly name: string;
     readonly stop_minutes?: number;
+    readonly junction?: boolean;
+    readonly shape?: string;
+    readonly anchor: point_2d;
+  }[];
+  readonly areas?: readonly {
+    readonly name: string;
+    readonly stop_minutes?: number;
     readonly shape: string;
     readonly anchor: point_2d;
+    readonly entrances: readonly number[];
   }[];
   readonly roads: readonly {
     readonly from: number;
@@ -70,7 +80,29 @@ function parse_frontend_map(
     id: i as place_id,
     name: p.name,
     stop_minutes: (p.stop_minutes ?? 0) as minutes,
+    is_junction: Boolean(p.junction),
+    entrances: [i as place_id],
   }));
+  const place_geoms: place_geometry[] = raw.places.map((p) => ({
+    shape: p.shape ?? "",
+    anchor: p.anchor,
+  }));
+
+  for (const area of raw.areas ?? []) {
+    const area_id = places.length as place_id;
+    places.push({
+      id: area_id,
+      name: area.name,
+      stop_minutes: (area.stop_minutes ?? 0) as minutes,
+      is_junction: false,
+      entrances: area.entrances.map((e) => e as place_id),
+    });
+    place_geoms.push({
+      shape: area.shape,
+      anchor: area.anchor,
+    });
+  }
+
   const roads: road_info[] = raw.roads.map((r, i) => ({
     id: i as road_id,
     from: r.from as place_id,
@@ -80,16 +112,130 @@ function parse_frontend_map(
     surface: r.stairs ? "stairs" : "level",
     fixed_delay: (r.delay ?? 0) as seconds,
   }));
-  const place_geoms: place_geometry[] = raw.places.map((p) => ({
-    shape: p.shape,
-    anchor: p.anchor,
-  }));
   const road_points: readonly point_2d[][] = raw.roads.map((r) => r.points as point_2d[]);
 
   return {
     catalog: { places, roads },
     geometry: { places: place_geoms, roads: road_points },
   };
+}
+
+function is_better_route(candidate: planned_route, best: planned_route): boolean {
+  if (candidate.total_distance !== best.total_distance) {
+    return candidate.total_distance < best.total_distance;
+  }
+  return candidate.travel_time < best.travel_time;
+}
+
+/**
+ * 在前端展开多入口大场地（图书馆、体育场）的候选出入口，复用未改动的 WASM 寻路核心求全局最优解。
+ */
+function plan_route_with_areas(
+  catalog: campus_catalog,
+  request: plan_request,
+  execute_wasm: (raw_req: plan_request) => plan_outcome,
+): plan_outcome {
+  const start_place = catalog.places[request.start];
+  const end_place = catalog.places[request.end];
+  if (start_place === undefined || end_place === undefined) {
+    return { tag: "err", error: "invalid_input" };
+  }
+  if (request.waypoints.length > max_waypoint_count) {
+    return { tag: "err", error: "too_many_waypoints" };
+  }
+
+  const wp_places: place_info[] = [];
+  const seen_wps = new Set<place_id>();
+  for (const wp of request.waypoints) {
+    const info = catalog.places[wp];
+    if (info === undefined) return { tag: "err", error: "invalid_input" };
+    if (wp === request.start || wp === request.end) {
+      return { tag: "err", error: "waypoint_matches_endpoint" };
+    }
+    if (seen_wps.has(wp)) return { tag: "err", error: "duplicate_waypoint" };
+    seen_wps.add(wp);
+    wp_places.push(info);
+  }
+
+  const all_single =
+    start_place.entrances.length === 1 &&
+    end_place.entrances.length === 1 &&
+    wp_places.every((wp) => wp.entrances.length === 1);
+  if (all_single) {
+    return execute_wasm({
+      ...request,
+      start: start_place.entrances[0]!,
+      end: end_place.entrances[0]!,
+      waypoints: wp_places.map((wp) => wp.entrances[0]!),
+    });
+  }
+
+  if (request.start === request.end && wp_places.length === 0) {
+    return {
+      tag: "ok",
+      value: {
+        total_distance: 0 as centimeters,
+        travel_time: 0 as seconds,
+        waypoint_stop_time: 0 as minutes,
+        ordered_waypoints: [],
+        segments: [],
+      },
+    };
+  }
+
+  const slots: readonly (readonly place_id[])[] = [
+    start_place.entrances,
+    ...wp_places.map((wp) => wp.entrances),
+    end_place.entrances,
+  ];
+  const extra_stop_minutes = wp_places.reduce(
+    (sum, wp) => sum + (wp.entrances.length > 1 ? wp.stop_minutes : 0),
+    0,
+  );
+  const picked: place_id[] = new Array(slots.length);
+  let best_route: planned_route | null = null;
+
+  const search = (depth: number): void => {
+    if (depth === slots.length) {
+      const s_node = picked[0]!;
+      const e_node = picked[slots.length - 1]!;
+      const wp_nodes = picked.slice(1, -1);
+
+      // 防止入口组合偶然撞点（与起终点重合或途经点重复）导致 WASM 误判参数错误。
+      const wp_to_place = new Map<place_id, place_id>();
+      for (let i = 0; i < wp_nodes.length; ++i) {
+        const node = wp_nodes[i]!;
+        if (node === s_node || node === e_node || wp_to_place.has(node)) return;
+        wp_to_place.set(node, request.waypoints[i]!);
+      }
+
+      const res = execute_wasm({
+        ...request,
+        start: s_node,
+        end: e_node,
+        waypoints: wp_nodes,
+      });
+      if (res.tag !== "ok") return;
+
+      const mapped: planned_route = {
+        ...res.value,
+        waypoint_stop_time: (res.value.waypoint_stop_time + extra_stop_minutes) as minutes,
+        ordered_waypoints: res.value.ordered_waypoints.map((node) => wp_to_place.get(node) ?? node),
+      };
+      if (best_route === null || is_better_route(mapped, best_route)) {
+        best_route = mapped;
+      }
+      return;
+    }
+
+    for (const candidate of slots[depth]!) {
+      picked[depth] = candidate;
+      search(depth + 1);
+    }
+  };
+
+  search(0);
+  return best_route !== null ? { tag: "ok", value: best_route } : { tag: "err", error: "unreachable" };
 }
 
 /**
@@ -136,11 +282,13 @@ function bind_wasm_instance(
     find_place(raw_name: string): place_id | null {
       const trimmed = raw_name.trim();
       if (trimmed.length === 0) return null;
-      return catalog.places.find((place) => place.name === trimmed)?.id ?? null;
+      return catalog.places.find((place) => !place.is_junction && place.name === trimmed)?.id ?? null;
     },
     plan_route(request: plan_request): plan_outcome {
-      encode_plan_request(exports.memory, plan_req_ptr, request);
-      return decode_plan_result(exports.memory, exports.nav_wasm_plan_execute());
+      return plan_route_with_areas(catalog, request, (raw_req) => {
+        encode_plan_request(exports.memory, plan_req_ptr, raw_req);
+        return decode_plan_result(exports.memory, exports.nav_wasm_plan_execute());
+      });
     },
   };
 }

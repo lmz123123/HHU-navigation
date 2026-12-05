@@ -2,21 +2,10 @@
 
 @layer base {
   body {
-    font-family: "Inter", "Microsoft YaHei", "PingFang SC", sans-serif;
-    background-color: #f3f5f0;
-    color: #1e302d;
+    font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    background-color: #f8fafc;
+    color: #0f172a;
   }
-}
-
-.nav_card {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 1rem;
-  border-radius: 18px;
-  border: 1px solid #dce3d9;
-  background-color: #ffffff;
-  padding: clamp(1rem, 2vw, 1.5rem);
 }
 
 .campus_svg_map [role="button"] {
@@ -30,63 +19,109 @@
 }
 
 .campus_svg_map .road_main {
-  stroke: #45695e;
-  stroke-width: 2.5;
-  opacity: 0.62;
+  stroke: rgba(255, 255, 255, 0.56);
+  stroke-width: 2.6;
+  transition: stroke 120ms ease, stroke-width 120ms ease;
 }
 
 .campus_svg_map .road_minor {
-  stroke: #586965;
-  stroke-width: 2;
-  stroke-dasharray: 4 5;
-  opacity: 0.65;
+  stroke: rgba(125, 211, 252, 0.72);
+  stroke-width: 2.1;
+  stroke-dasharray: 5 5;
+  transition: stroke 120ms ease, stroke-width 120ms ease;
+}
+
+.campus_svg_map .road_stairs {
+  stroke: rgba(251, 191, 36, 0.85);
+  stroke-width: 2.4;
+  stroke-dasharray: 4 4;
+  transition: stroke 120ms ease, stroke-width 120ms ease;
+}
+
+.campus_svg_map .road_group:hover .road_main {
+  stroke: rgba(255, 255, 255, 0.94);
+  stroke-width: 4;
+}
+
+.campus_svg_map .road_group:hover .road_minor {
+  stroke: #38bdf8;
+  stroke-width: 3.4;
+}
+
+.campus_svg_map .road_group:hover .road_stairs {
+  stroke: #f59e0b;
+  stroke-width: 3.6;
 }
 
 .campus_svg_map .road_hit {
   stroke: transparent;
-  stroke-width: 12;
+  stroke-width: 16;
 }
 
 .campus_svg_map .place_outline {
-  fill: #718d83;
-  fill-opacity: 0.13;
-  stroke: #526f64;
+  fill: #ffffff;
+  fill-opacity: 0.05;
+  stroke: #ffffff;
+  stroke-opacity: 0.35;
   stroke-width: 1.3;
-  transition: fill-opacity 120ms ease, stroke-width 120ms ease;
+  transition: fill-opacity 120ms ease, stroke-opacity 120ms ease, stroke-width 120ms ease;
 }
 
 .campus_svg_map .place_symbol {
-  fill: #fffefa;
-  stroke: #416259;
-  stroke-width: 1.7;
-}
-
-.campus_svg_map .place_label {
-  font: 700 12px Arial, sans-serif;
-  fill: #25493e;
-  pointer-events: none;
+  fill: #ffffff;
+  stroke: #0f766e;
+  stroke-width: 2.4;
+  transition: fill 120ms ease, stroke 120ms ease;
 }
 
 .campus_svg_map .place_group:hover .place_outline,
 .campus_svg_map .place_group:focus .place_outline {
-  fill-opacity: 0.55;
-  stroke-width: 3;
+  fill: #14b8a6;
+  fill-opacity: 0.32;
+  stroke: #5eead4;
+  stroke-opacity: 0.95;
+  stroke-width: 2.4;
+}
+
+.campus_svg_map .place_group:hover .place_symbol,
+.campus_svg_map .place_group:focus .place_symbol {
+  fill: #0d9488;
+  stroke: #ffffff;
 }
 
 .campus_svg_map .place_marked .place_outline {
   fill: var(--mark_color);
   stroke: var(--mark_color);
-  fill-opacity: 0.45;
-  stroke-width: 2.5;
+  fill-opacity: 0.36;
+  stroke-opacity: 0.95;
+  stroke-width: 2.6;
 }
 
 .campus_svg_map .place_marked .place_symbol {
   fill: var(--mark_color);
   stroke: #ffffff;
-  stroke-width: 2.4;
+  stroke-width: 2.8;
 }
 
-.campus_svg_map .place_marked .place_label {
+.campus_svg_map .place_badge_text {
+  font: 700 13px "PingFang SC", "Microsoft YaHei", sans-serif;
   fill: #ffffff;
-  font: 700 12px "Microsoft YaHei", sans-serif;
+  pointer-events: none;
+}
+
+.campus_svg_map .place_caption {
+  font: 600 15px "PingFang SC", "Microsoft YaHei", sans-serif;
+  fill: #ffffff;
+  paint-order: stroke;
+  stroke: rgba(15, 23, 42, 0.9);
+  stroke-width: 4.4px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.campus_svg_map .place_caption_active {
+  font-size: 17px;
+  font-weight: 700;
+  stroke: rgba(15, 23, 42, 0.96);
+  stroke-width: 5px;
 }

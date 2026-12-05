@@ -308,9 +308,9 @@ bool validate_topology(const campus_catalog &catalog) noexcept {
     return false;
   }
 
-  // seen_mask[u] 的第 v 位记录 (u, v) 是否出现过（防重边），degree 统计每个点连了几条路。
+  // seen[u] 的第 v 位记录 (u, v) 是否出现过（防重边），degree 统计每个点连了几条路。
   uint32_t degree[max_places]{};
-  uint32_t seen_mask[max_places]{};
+  place_bitset seen[max_places]{};
   for (const auto &road : catalog.roads) {
     if (road.from.value >= place_count || road.to.value >= place_count) {
       return false;
@@ -318,12 +318,11 @@ bool validate_topology(const campus_catalog &catalog) noexcept {
     if (road.from == road.to || road.distance.value == 0u || road.distance.value > max_road_distance_cm) {
       return false;
     }
-    const uint32_t to_bit = 1u << road.to.value;
-    if ((seen_mask[road.from.value] & to_bit) != 0u) {
+    if (seen[road.from.value].test(road.to.value)) {
       return false;
     }
-    seen_mask[road.from.value] |= to_bit;
-    seen_mask[road.to.value] |= (1u << road.from.value);
+    seen[road.from.value].set(road.to.value);
+    seen[road.to.value].set(road.from.value);
     ++degree[road.from.value];
     ++degree[road.to.value];
   }

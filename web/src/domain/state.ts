@@ -48,6 +48,7 @@ export type navigation_action =
   | { readonly type: "set_pick_target"; readonly target: pick_target }
   | { readonly type: "set_start"; readonly place: place_id | null }
   | { readonly type: "set_end"; readonly place: place_id | null }
+  | { readonly type: "swap_endpoints" }
   | { readonly type: "pick_place_on_map"; readonly place: place_id }
   | { readonly type: "set_waypoints"; readonly waypoints: readonly place_id[] }
   | { readonly type: "set_travel_mode"; readonly travel_mode: travel_mode }
@@ -58,6 +59,7 @@ export type navigation_action =
   | { readonly type: "select_road"; readonly road_id: road_id; readonly toggle_highlight: boolean }
   | { readonly type: "set_closure_direction"; readonly direction: closure_direction }
   | { readonly type: "apply_road_closure"; readonly road: road_info; readonly close: boolean }
+  | { readonly type: "remove_closure_edge"; readonly edge: directed_edge }
   | { readonly type: "reopen_all_roads" };
 
 export function create_initial_state(default_road_id: road_id): navigation_state {
@@ -125,6 +127,8 @@ export function reduce_navigation_state(
       return { state: { ...state, start: action.place }, warning: null };
     case "set_end":
       return { state: { ...state, end: action.place }, warning: null };
+    case "swap_endpoints":
+      return { state: { ...state, start: state.end, end: state.start }, warning: null };
     case "set_travel_mode":
       return { state: { ...state, travel_mode: action.travel_mode }, warning: null };
     case "set_preference":
@@ -134,11 +138,12 @@ export function reduce_navigation_state(
     case "activate_query":
       return { state: { ...state, query_active: true }, warning: null };
     case "reset_query":
-      return { state: { ...state, start: null, end: null, query_active: false }, warning: null };
+      return { state: { ...state, start: null, end: null, pick_target: "start", query_active: false }, warning: null };
 
     case "pick_place_on_map": {
       if (state.pick_target === "start") {
-        return { state: { ...state, start: action.place }, warning: null };
+        const next_target: pick_target = state.end === null ? "end" : "start";
+        return { state: { ...state, start: action.place, pick_target: next_target }, warning: null };
       }
       if (state.pick_target === "end") {
         return { state: { ...state, end: action.place }, warning: null };
@@ -205,6 +210,16 @@ export function reduce_navigation_state(
           closures: next_closures,
           road_feedback: action.close ? "已封闭所选方向。" : "所选方向已恢复通行。",
         },
+        warning: null,
+      };
+    }
+
+    case "remove_closure_edge": {
+      const next_closures = state.closures.filter(
+        (existing) => !(existing.from === action.edge.from && existing.to === action.edge.to),
+      );
+      return {
+        state: { ...state, closures: next_closures, road_feedback: "已恢复该方向通行。" },
         warning: null,
       };
     }

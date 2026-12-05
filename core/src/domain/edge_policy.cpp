@@ -60,18 +60,18 @@ route_weight compute_edge_weight(const road_info &road, place_id target, option<
 /// - `edge`: 有向边（起点 -> 终点）。
 /// - `library_id`: 图书馆 id（如果有）。
 /// - `policy`: 路由策略。
-/// - `closures`: 临时封路集合。
+/// - `blocked`: 临时封路位图（`blocked[u]` 第 `v` 位为 1 表示 `u -> v` 不通）。
 ///
 /// # Returns
 /// 不能走返回 `none()`，能走返回耗时与代价。
 option<edge_metrics> evaluate_edge(const road_info &road, directed_edge edge, option<place_id> library_id,
-                                   routing_policy policy, const closure_set &closures) noexcept {
+                                   routing_policy policy, const place_bitset (&blocked)[max_places]) noexcept {
   const bool forbidden_for_bike = (policy.mode == travel_mode::bike) &&
                                   (road.kind != road_class::main_avenue || road.surface == road_surface::stairs);
   const bool forbidden_for_accessible =
       (policy.preference == route_preference::accessible_smooth) && (road.surface == road_surface::stairs);
 
-  if (closures.is_blocked(edge) || forbidden_for_bike || forbidden_for_accessible) {
+  if (blocked[edge.from.value].test(edge.to.value) || forbidden_for_bike || forbidden_for_accessible) {
     return option<edge_metrics>::none();
   }
 

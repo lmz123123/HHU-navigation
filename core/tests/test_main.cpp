@@ -23,9 +23,9 @@ void load_campus_json_fixture() {
 
   const auto loaded = nav::parse_campus_json(campus_json_bytes, campus_json_len, test_catalog);
   test_expect(loaded.is_ok());
-  test_expect(loaded.value().place_count == 25u);
-  test_expect(loaded.value().road_count == 57u);
-  test_expect(test_catalog.library_id.is_some() && test_catalog.library_id.value().value == 4u);
+  test_expect(loaded.value().place_count == 127u);
+  test_expect(loaded.value().road_count == 186u);
+  test_expect(test_catalog.library_id.is_none());
 }
 
 nav::plan_request make_basic_request(uint32_t start_id, uint32_t end_id, nav::travel_mode mode,
@@ -35,7 +35,6 @@ nav::plan_request make_basic_request(uint32_t start_id, uint32_t end_id, nav::tr
   req.end = {end_id};
   req.policy = {mode, preference};
   req.order = nav::waypoint_order::fixed;
-  req.closures = nav::closure_set::empty();
   return req;
 }
 
@@ -90,14 +89,14 @@ void test_route_cost_algebra() {
 }
 
 void test_edge_policy_rules() {
-  const auto empty = nav::closure_set::empty();
-  const auto &stair_road = test_catalog.roads[5u];
+  const nav::place_bitset empty[nav::max_places]{};
+  const auto &stair_road = test_catalog.roads[144u];
   const nav::directed_edge edge = {stair_road.from, stair_road.to};
 
   const auto walk_ok = nav::evaluate_edge(stair_road, edge, test_catalog.library_id,
                                           {nav::travel_mode::walk, nav::route_preference::shortest_distance}, empty);
   test_expect(walk_ok.is_some());
-  test_expect(walk_ok.value().travel_time.value == 295u + 90u);
+  test_expect(walk_ok.value().travel_time.value == 114u + 90u);
 
   test_expect(nav::evaluate_edge(stair_road, edge, test_catalog.library_id,
                                  {nav::travel_mode::walk, nav::route_preference::accessible_smooth}, empty)
@@ -106,8 +105,8 @@ void test_edge_policy_rules() {
                                  {nav::travel_mode::bike, nav::route_preference::shortest_distance}, empty)
                   .is_none());
 
-  auto closed = nav::closure_set::empty();
-  closed.block(edge);
+  nav::place_bitset closed[nav::max_places]{};
+  closed[edge.from.value].set(edge.to.value);
   test_expect(nav::evaluate_edge(stair_road, edge, test_catalog.library_id,
                                  {nav::travel_mode::walk, nav::route_preference::shortest_distance}, closed)
                   .is_none());
@@ -118,10 +117,11 @@ void test_all_pairs_connectivity() {
   constexpr nav::route_preference prefs[2] = {nav::route_preference::shortest_distance,
                                               nav::route_preference::accessible_smooth};
 
+  constexpr uint32_t poi_count = 49u;
   for (auto mode : modes) {
     for (auto pref : prefs) {
-      for (uint32_t s = 0u; s < test_catalog.place_stops.count; ++s) {
-        for (uint32_t e = 0u; e < test_catalog.place_stops.count; ++e) {
+      for (uint32_t s = 0u; s < poi_count; ++s) {
+        for (uint32_t e = 0u; e < poi_count; ++e) {
           const auto outcome = nav::plan_route(test_catalog, make_basic_request(s, e, mode, pref));
           test_expect(outcome.is_ok());
 
@@ -147,13 +147,16 @@ void test_all_pairs_connectivity() {
           test_expect(sec_sum == route.totals.travel_time.value);
         }
       }
+      for (uint32_t node = poi_count; node < test_catalog.place_stops.count; ++node) {
+        test_expect(nav::plan_route(test_catalog, make_basic_request(0u, node, mode, pref)).is_ok());
+      }
     }
   }
 }
 
 void test_waypoints_closures_and_errors() {
   auto five = make_basic_request(0u, 3u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
-  constexpr uint32_t stops[5] = {19u, 15u, 17u, 4u, 20u};
+  constexpr uint32_t stops[5] = {19u, 31u, 42u, 49u, 103u};
   for (uint32_t id : stops) {
     five.waypoints.push({id});
   }
@@ -163,29 +166,28 @@ void test_waypoints_closures_and_errors() {
   test_expect(five_out.value().totals.waypoint_stop_time.value == 90u);
   test_expect(five_out.value().ordered_waypoints.count == 5u);
 
-  auto one_way = make_basic_request(0u, 5u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
-  one_way.closures.block({{0u}, {5u}});
+  // 覆盖 >= 96 的节点 ID，验证 128 位封路位图的最高 32 位词。
+  auto one_way = make_basic_request(125u, 126u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
+  one_way.blocked[125u].set(126u);
   test_expect(nav::plan_route(test_catalog, one_way).value().segments.count > 1u);
-  one_way.start = {5u};
-  one_way.end = {0u};
+  one_way.start = {126u};
+  one_way.end = {125u};
   test_expect(nav::plan_route(test_catalog, one_way).value().segments.count == 1u);
 
-  auto isolated = make_basic_request(0u, 5u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
-  isolated.closures.block({{0u}, {5u}});
-  isolated.closures.block({{0u}, {11u}});
-  isolated.closures.block({{0u}, {16u}});
+  auto isolated = make_basic_request(0u, 45u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
+  isolated.blocked[0u].set(55u);
   const auto iso_out = nav::plan_route(test_catalog, isolated);
   test_expect(!iso_out.is_ok() && iso_out.error() == nav::plan_failure::unreachable);
 
-  auto bad = make_basic_request(0u, 5u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
+  auto bad = make_basic_request(0u, 45u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
   bad.waypoints.count = 6u;
   test_expect(nav::plan_route(test_catalog, bad).error() == nav::plan_failure::too_many_waypoints);
   bad.waypoints.clear();
   bad.waypoints.push({0u});
   test_expect(nav::plan_route(test_catalog, bad).error() == nav::plan_failure::waypoint_matches_endpoint);
   bad.waypoints.clear();
-  bad.waypoints.push({4u});
-  bad.waypoints.push({4u});
+  bad.waypoints.push({120u});
+  bad.waypoints.push({120u});
   test_expect(nav::plan_route(test_catalog, bad).error() == nav::plan_failure::duplicate_waypoint);
 }
 
@@ -195,11 +197,11 @@ void test_wasm_abi_roundtrip() {
   memcpy(nav_wasm_map_buffer_ptr(), campus_json_bytes, campus_json_len);
   const auto *loaded = nav_wasm_load_map(static_cast<uint32_t>(campus_json_len));
   test_expect(loaded->is_ok());
-  test_expect(loaded->value().place_count == 25u);
-  test_expect(loaded->value().road_count == 57u);
+  test_expect(loaded->value().place_count == 127u);
+  test_expect(loaded->value().road_count == 186u);
 
   *nav_wasm_plan_request_ptr() =
-      make_basic_request(0u, 4u, nav::travel_mode::bike, nav::route_preference::shortest_distance);
+      make_basic_request(0u, 49u, nav::travel_mode::bike, nav::route_preference::shortest_distance);
   const auto *res = nav_wasm_plan_execute();
   test_expect(res->is_ok() && res->value().segments.count > 0u);
 }

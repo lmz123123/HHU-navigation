@@ -16,7 +16,7 @@ import {
   type waypoint_order,
 } from "../domain/types";
 
-export const expected_wasm_abi_version = 6;
+export const expected_wasm_abi_version = 8;
 
 export type map_load_error =
   | "invalid_json"
@@ -29,7 +29,8 @@ export type map_summary = {
   readonly road_count: number;
 };
 
-const max_place_count = 32;
+const max_place_count = 128;
+const closure_words_per_place = max_place_count / 32;
 const u32_bytes = 4;
 const expected_ok_tag = 0;
 
@@ -134,7 +135,11 @@ export function encode_plan_request(
   request_ptr: number,
   request: plan_request,
 ): void {
-  const w = new Uint32Array(memory.buffer, request_ptr, req_field.closures_base + max_place_count);
+  const w = new Uint32Array(
+    memory.buffer,
+    request_ptr,
+    req_field.closures_base + max_place_count * closure_words_per_place,
+  );
   w.fill(0);
   w[req_field.start] = request.start;
   w[req_field.end] = request.end;
@@ -148,8 +153,8 @@ export function encode_plan_request(
     w[req_field.waypoints_base + i] = request.waypoints[i]!;
   }
   for (const edge of request.closures) {
-    const slot = req_field.closures_base + edge.from;
-    w[slot] = (w[slot]! | (1 << edge.to)) >>> 0;
+    const slot = req_field.closures_base + edge.from * closure_words_per_place + (edge.to >>> 5);
+    w[slot] = (w[slot]! | (1 << (edge.to & 31))) >>> 0;
   }
 }
 

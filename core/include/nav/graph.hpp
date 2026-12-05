@@ -2,7 +2,6 @@
 #define nav_graph_hpp
 
 #include "nav/campus_catalog.hpp"
-#include "nav/closure_set.hpp"
 
 namespace nav {
 
@@ -18,9 +17,10 @@ struct graph {
 };
 
 option<edge_metrics> evaluate_edge(const road_info &road, directed_edge edge, option<place_id> library_id,
-                                   routing_policy policy, const closure_set &closures) noexcept;
+                                   routing_policy policy, const place_bitset (&blocked)[max_places]) noexcept;
 
-graph build_graph(const campus_catalog &catalog, routing_policy policy, const closure_set &closures) noexcept;
+graph build_graph(const campus_catalog &catalog, routing_policy policy,
+                  const place_bitset (&blocked)[max_places]) noexcept;
 
 } // namespace nav
 

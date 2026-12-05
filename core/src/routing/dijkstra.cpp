@@ -38,7 +38,7 @@ shortest_path_tree dijkstra_solve(const graph &network, place_id origin) noexcep
   auto tree = shortest_path_tree::from_origin(origin, network.place_count);
   bool visited[max_places]{};
 
-  // 节点最多 32 个，直接扫一遍找 frontier 里最小的 u，不需要堆。
+  // 节点最多 128 个，直接扫一遍找 frontier 里最小的 u，不需要堆。
   auto next_in_frontier = [&]() noexcept {
     auto best = option<uint32_t>::none();
     for (uint32_t id = 0u; id < network.place_count; ++id) {

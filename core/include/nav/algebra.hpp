@@ -79,6 +79,16 @@ template <typename t, uint32_t capacity> struct fixed_vec {
   constexpr t *end() noexcept { return items + count; }
 };
 
+/// 标准布局的定长位数组，按 32 位词分段，无 8 字节对齐填充。
+template <uint32_t bit_count> struct bitset {
+  static constexpr uint32_t word_count = (bit_count + 31u) / 32u;
+
+  uint32_t words[word_count];
+
+  constexpr void set(uint32_t index) noexcept { words[index >> 5u] |= (1u << (index & 31u)); }
+  constexpr bool test(uint32_t index) const noexcept { return (words[index >> 5u] & (1u << (index & 31u))) != 0u; }
+};
+
 } // namespace nav
 
 #endif

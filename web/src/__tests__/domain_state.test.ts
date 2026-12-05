@@ -83,5 +83,18 @@ describe("domain state reducer and formatters", () => {
     expect(state.query_active).toBe(false);
     expect(state.waypoints).toEqual([pid(4)]);
     expect(has_closure(state.closures, pid(0), pid(5))).toBe(true);
+
+    /* swap endpoints and remove individual closure edge */
+    state = reduce_navigation_state(state, { type: "set_start", place: pid(1) }).state;
+    state = reduce_navigation_state(state, { type: "set_end", place: pid(2) }).state;
+    state = reduce_navigation_state(state, { type: "swap_endpoints" }).state;
+    expect(state.start).toBe(pid(2));
+    expect(state.end).toBe(pid(1));
+
+    state = reduce_navigation_state(state, {
+      type: "remove_closure_edge",
+      edge: { from: pid(0), to: pid(5) },
+    }).state;
+    expect(state.closures).toHaveLength(0);
   });
 });

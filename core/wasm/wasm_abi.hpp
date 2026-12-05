@@ -11,8 +11,8 @@
 
 namespace nav {
 
-inline constexpr uint32_t wasm_abi_version = 6u;
-inline constexpr uint32_t wasm_map_buffer_capacity = 32768u;
+inline constexpr uint32_t wasm_abi_version = 8u;
+inline constexpr uint32_t wasm_map_buffer_capacity = 65536u;
 
 } // namespace nav
 

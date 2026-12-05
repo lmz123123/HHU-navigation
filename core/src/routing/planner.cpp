@@ -25,8 +25,8 @@ option<plan_failure> validate_request(uint32_t place_count, const plan_request &
     return option<plan_failure>::make_some(plan_failure::too_many_waypoints);
   }
 
-  // seen_mask 的第 id 位记录该途经点是否出现过，顺便一起检查越界和与起终点重合。
-  uint32_t seen_mask = 0u;
+  // seen 的第 id 位记录该途经点是否出现过，顺便一起检查越界和与起终点重合。
+  place_bitset seen{};
   for (place_id stop : req.waypoints) {
     if (stop.value >= place_count) {
       return option<plan_failure>::make_some(plan_failure::invalid_input);
@@ -34,11 +34,10 @@ option<plan_failure> validate_request(uint32_t place_count, const plan_request &
     if (stop == req.start || stop == req.end) {
       return option<plan_failure>::make_some(plan_failure::waypoint_matches_endpoint);
     }
-    const uint32_t bit = 1u << stop.value;
-    if ((seen_mask & bit) != 0u) {
+    if (seen.test(stop.value)) {
       return option<plan_failure>::make_some(plan_failure::duplicate_waypoint);
     }
-    seen_mask |= bit;
+    seen.set(stop.value);
   }
   return option<plan_failure>::none();
 }
@@ -89,7 +88,7 @@ plan_outcome plan_route(const campus_catalog &catalog, const plan_request &reque
   }
 
   // 先对起点和每个途经点各跑一次 Dijkstra（最多 6 棵树），后面排序和拼路线都直接查表。
-  const graph network = build_graph(catalog, request.policy, request.closures);
+  const graph network = build_graph(catalog, request.policy, request.blocked);
   shortest_path_tree key_trees[max_legs];
   key_trees[0] = dijkstra_solve(network, request.start);
   for (uint32_t i = 0u; i < request.waypoints.count; ++i) {
