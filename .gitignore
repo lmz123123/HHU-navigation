@@ -1,0 +1,15 @@
+# Build outputs
+build/
+cmake-build-*/
+compile_commands.json
+web/dist/
+web/node_modules/
+web/public/wasm/
+
+# Python / editor / OS leftovers
+__pycache__/
+*.pyc
+.venv/
+.clice/
+.DS_Store
+*.log
