@@ -1,127 +1,16 @@
-@import "tailwindcss";
-
-@layer base {
-  body {
-    font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-    background-color: #f8fafc;
-    color: #0f172a;
-  }
+html, body, #root { height: 100%; margin: 0; }
+.app_shell { display: flex; height: 100vh; overflow: hidden; }
+.app_sidebar { width: 380px; flex-shrink: 0; display: flex; flex-direction: column; border-right: 1px solid #e2e8f0; background: #fff; z-index: 20; }
+@media (max-width: 900px) {
+  .app_shell { flex-direction: column; }
+  .app_sidebar { width: 100%; max-height: 46vh; border-right: 0; border-bottom: 1px solid #e2e8f0; }
 }
-
-.campus_svg_map [role="button"] {
-  cursor: pointer;
-}
-
-.campus_svg_map .road_group {
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.campus_svg_map .road_main {
-  stroke: rgba(255, 255, 255, 0.56);
-  stroke-width: 2.6;
-  transition: stroke 120ms ease, stroke-width 120ms ease;
-}
-
-.campus_svg_map .road_minor {
-  stroke: rgba(125, 211, 252, 0.72);
-  stroke-width: 2.1;
-  stroke-dasharray: 5 5;
-  transition: stroke 120ms ease, stroke-width 120ms ease;
-}
-
-.campus_svg_map .road_stairs {
-  stroke: rgba(251, 191, 36, 0.85);
-  stroke-width: 2.4;
-  stroke-dasharray: 4 4;
-  transition: stroke 120ms ease, stroke-width 120ms ease;
-}
-
-.campus_svg_map .road_group:hover .road_main {
-  stroke: rgba(255, 255, 255, 0.94);
-  stroke-width: 4;
-}
-
-.campus_svg_map .road_group:hover .road_minor {
-  stroke: #38bdf8;
-  stroke-width: 3.4;
-}
-
-.campus_svg_map .road_group:hover .road_stairs {
-  stroke: #f59e0b;
-  stroke-width: 3.6;
-}
-
-.campus_svg_map .road_hit {
-  stroke: transparent;
-  stroke-width: 16;
-}
-
-.campus_svg_map .place_outline {
-  fill: #ffffff;
-  fill-opacity: 0.05;
-  stroke: #ffffff;
-  stroke-opacity: 0.35;
-  stroke-width: 1.3;
-  transition: fill-opacity 120ms ease, stroke-opacity 120ms ease, stroke-width 120ms ease;
-}
-
-.campus_svg_map .place_symbol {
-  fill: #ffffff;
-  stroke: #0f766e;
-  stroke-width: 2.4;
-  transition: fill 120ms ease, stroke 120ms ease;
-}
-
-.campus_svg_map .place_group:hover .place_outline,
-.campus_svg_map .place_group:focus .place_outline {
-  fill: #14b8a6;
-  fill-opacity: 0.32;
-  stroke: #5eead4;
-  stroke-opacity: 0.95;
-  stroke-width: 2.4;
-}
-
-.campus_svg_map .place_group:hover .place_symbol,
-.campus_svg_map .place_group:focus .place_symbol {
-  fill: #0d9488;
-  stroke: #ffffff;
-}
-
-.campus_svg_map .place_marked .place_outline {
-  fill: var(--mark_color);
-  stroke: var(--mark_color);
-  fill-opacity: 0.36;
-  stroke-opacity: 0.95;
-  stroke-width: 2.6;
-}
-
-.campus_svg_map .place_marked .place_symbol {
-  fill: var(--mark_color);
-  stroke: #ffffff;
-  stroke-width: 2.8;
-}
-
-.campus_svg_map .place_badge_text {
-  font: 700 13px "PingFang SC", "Microsoft YaHei", sans-serif;
-  fill: #ffffff;
-  pointer-events: none;
-}
-
-.campus_svg_map .place_caption {
-  font: 600 15px "PingFang SC", "Microsoft YaHei", sans-serif;
-  fill: #ffffff;
-  paint-order: stroke;
-  stroke: rgba(15, 23, 42, 0.9);
-  stroke-width: 4.4px;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-
-.campus_svg_map .place_caption_active {
-  font-size: 17px;
-  font-weight: 700;
-  stroke: rgba(15, 23, 42, 0.96);
-  stroke-width: 5px;
-}
+.ant-segmented .ant-segmented-item-label { display: flex !important; align-items: center; justify-content: center; gap: 5px; }
+.ant-segmented .ant-segmented-item-icon { display: inline-flex !important; align-items: center; }
+.ant-segmented .ant-segmented-item-icon + *, .ant-tag > svg + span { margin-inline-start: 0 !important; }
+.ant-tag { display: inline-flex !important; align-items: center; gap: 4px; }
+.ant-segmented .ant-segmented-item-icon > svg, .ant-tag > svg, .ant-btn .ant-btn-icon > svg { display: block !important; margin: 0 !important; vertical-align: 0 !important; }
+.leaflet-container { background: #161e1b; font-family: inherit; }
+.map_label_tip { background: transparent !important; border: 0 !important; box-shadow: none !important; color: #fff; font-size: 12px; font-weight: 600; padding: 0 !important; text-shadow: 0 0 4px rgba(15, 23, 42, 0.95), 0 1px 2px rgba(15, 23, 42, 0.95); }
+.map_label_tip::before { display: none !important; }
+.map_badge_icon { width: 24px; height: 24px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid #fff; color: #fff; font-size: 12px; font-weight: 700; line-height: 1; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }

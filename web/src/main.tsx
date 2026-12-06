@@ -1,16 +1,20 @@
+import "antd/dist/reset.css";
+import "leaflet/dist/leaflet.css";
+import "./styles/app.css";
+
+import { App as AntApp, ConfigProvider } from "antd";
+import zhCN from "antd/locale/zh_CN";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { app_root } from "./app";
-import "./styles/app.css";
 
-const mount_node = document.getElementById("root");
-if (mount_node === null) {
-  throw new Error("未找到页面挂载节点 #root");
-}
-
-createRoot(mount_node).render(
+createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <app_root.view />
+    <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: "#0f766e", borderRadius: 8 } }}>
+      <AntApp>
+        <app_root.view />
+      </AntApp>
+    </ConfigProvider>
   </StrictMode>,
 );

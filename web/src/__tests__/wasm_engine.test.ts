@@ -2,13 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import {
-  build_one_way_arrow_path,
-  build_road_polylines,
-  build_route_svg_path,
-  find_overlapping_roads,
-} from "../domain/geometry";
-import type { place_id, road_id } from "../domain/types";
+import { build_route_latlngs, one_way_arrow_pose, parse_shape_rings } from "../domain/geometry";
+import type { place_id } from "../domain/types";
 import { create_navigation_engine_from_bytes, type navigation_engine } from "../wasm/engine";
 
 const wasm_path = resolve(process.cwd(), "public/wasm/campus_nav.wasm");
@@ -151,8 +146,7 @@ describe("wasm navigation engine integration", () => {
     }
   });
 
-  it("plans multi-waypoint routes across all 3 multi-entrance areas, respects closures, and renders svg", () => {
-    const polylines = build_road_polylines(engine.geometry);
+  it("plans multi-waypoint routes across all 3 multi-entrance areas, respects closures, and maps leaflet geometry", () => {
     const lib = engine.find_place("图书馆")!;
     const s_stadium = engine.find_place("南体育场（10号）")!;
     const n_stadium = engine.find_place("北体育场（43号）")!;
@@ -176,9 +170,8 @@ describe("wasm navigation engine integration", () => {
       expect(new Set(five.value.ordered_waypoints)).toEqual(
         new Set([canteen1, canteen2, lib, s_stadium, n_stadium]),
       );
-      const path = build_route_svg_path(five.value, engine.catalog, polylines);
-      expect(path.startsWith("M")).toBe(true);
-      expect(path.split("M").length - 1).toBeGreaterThanOrEqual(5);
+      const line = build_route_latlngs(five.value, engine.catalog, engine.geometry);
+      expect(line.length).toBeGreaterThan(five.value.segments.length);
     }
 
     const isolated = engine.plan_route({
@@ -203,13 +196,13 @@ describe("wasm navigation engine integration", () => {
     });
     expect(high_id_blocked.tag === "ok" && high_id_blocked.value.segments.length > 1).toBe(true);
 
-    const hits = find_overlapping_roads(4 as road_id, 793, 92, polylines);
-    expect(hits.length).toBeGreaterThan(1);
+    const rings = parse_shape_rings(engine.geometry.places[lib]!.shape);
+    expect(rings.length).toBeGreaterThanOrEqual(1);
+    expect(rings[0]!.length).toBeGreaterThanOrEqual(3);
 
-    const sample_poly = polylines[0]!.points;
-    expect(build_one_way_arrow_path(sample_poly, false)).not.toBe(
-      build_one_way_arrow_path(sample_poly, true),
-    );
+    const fwd_arrow = one_way_arrow_pose(engine.geometry.roads[0]!, false);
+    const rev_arrow = one_way_arrow_pose(engine.geometry.roads[0]!, true);
+    expect(fwd_arrow.deg).not.toBe(rev_arrow.deg);
   });
 
   it("rejects invalid waypoint requests and malformed campus json cleanly", async () => {

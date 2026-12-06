@@ -1,5 +1,4 @@
 declare const brand_tag: unique symbol;
-
 type branded<base, tag extends string> = base & { readonly [brand_tag]: tag };
 
 export type place_id = branded<number, "place_id">;
@@ -16,10 +15,7 @@ export type waypoint_order = "fixed" | "optimal";
 export type pick_target = "start" | "end" | "waypoint";
 export type closure_direction = "both" | "forward" | "reverse";
 
-export type directed_edge = {
-  readonly from: place_id;
-  readonly to: place_id;
-};
+export type directed_edge = { readonly from: place_id; readonly to: place_id };
 
 export type place_info = {
   readonly id: place_id;
@@ -39,10 +35,7 @@ export type road_info = {
   readonly fixed_delay: seconds;
 };
 
-export type campus_catalog = {
-  readonly places: readonly place_info[];
-  readonly roads: readonly road_info[];
-};
+export type campus_catalog = { readonly places: readonly place_info[]; readonly roads: readonly road_info[] };
 
 export type route_segment = {
   readonly from: place_id;
@@ -60,17 +53,8 @@ export type planned_route = {
   readonly segments: readonly route_segment[];
 };
 
-export type expected<t, e> =
-  | { readonly tag: "ok"; readonly value: t }
-  | { readonly tag: "err"; readonly error: e };
-
-export type plan_failure =
-  | "unreachable"
-  | "invalid_input"
-  | "too_many_waypoints"
-  | "duplicate_waypoint"
-  | "waypoint_matches_endpoint";
-
+export type expected<t, e> = { readonly tag: "ok"; readonly value: t } | { readonly tag: "err"; readonly error: e };
+export type plan_failure = "unreachable" | "invalid_input" | "too_many_waypoints" | "duplicate_waypoint" | "waypoint_matches_endpoint";
 export type plan_outcome = expected<planned_route, plan_failure>;
 
 export type plan_request = {
