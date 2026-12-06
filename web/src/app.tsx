@@ -1,5 +1,5 @@
-import { Alert, App as AntApp, Badge, Flex, Segmented, Spin, Typography } from "antd";
-import { Ban, Compass, Route } from "lucide-react";
+import { Alert, App as AntApp, Badge, Button, Drawer, Flex, Spin, Tooltip, Typography } from "antd";
+import { Ban, ChevronDown, ChevronUp, Compass } from "lucide-react";
 import { useEffect, useMemo, useReducer, useState } from "react";
 
 import { campus_map_view } from "./components/campus_map_view";
@@ -20,7 +20,9 @@ function render_workspace({ engine }: { readonly engine: navigation_engine }) {
   const { catalog, geometry } = engine;
   const { message } = AntApp.useApp();
   const [{ state, warn }, dispatch] = useReducer(reduce_env, catalog.roads[0]!.id, (r) => ({ state: create_initial_state(r), warn: null }));
-  const [tab, set_tab] = useState<"route" | "closure">("route");
+  const [panel_open, set_panel_open] = useState(true);
+  const [closure_drawer, set_closure_drawer] = useState(false);
+  const [focus_seq, set_focus_seq] = useState(0);
 
   useEffect(() => { if (warn) message.warning(warn.msg); }, [warn?.seq, message]);
 
@@ -32,45 +34,63 @@ function render_workspace({ engine }: { readonly engine: navigation_engine }) {
   );
 
   return (
-    <div className="app_shell">
-      <aside className="app_sidebar">
-        <Flex justify="space-between" align="center" gap={8} style={{ padding: "12px 16px", borderBottom: "1px solid #f1f5f9" }}>
-          <Flex align="center" gap={10}>
-            <div style={{ width: 32, height: 32, borderRadius: 8, background: "#0f766e", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <Compass size={18} />
+    <div style={{ position: "relative", width: "100vw", height: "100vh", overflow: "hidden" }}>
+      <campus_map_view.view
+        catalog={catalog}
+        geometry={geometry}
+        state={state}
+        active_route={outcome?.tag === "ok" ? outcome.value : null}
+        focus_route_seq={focus_seq}
+        dispatch={dispatch}
+        on_open_closure_panel={() => set_closure_drawer(true)}
+      />
+
+      <section className="floating_panel" aria-label="路线规划">
+        <Flex justify="space-between" align="center" gap={8} style={{ padding: "11px 14px", borderBottom: panel_open ? "1px solid #f1f5f9" : "none" }}>
+          <Flex align="center" gap={9} style={{ minWidth: 0 }}>
+            <div style={{ width: 30, height: 30, flexShrink: 0, borderRadius: 8, background: "#0f766e", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Compass size={17} />
             </div>
-            <Typography.Text strong style={{ fontSize: 15 }}>河海大学常州校区</Typography.Text>
+            <Typography.Text strong ellipsis style={{ fontSize: 15 }}>河海大学常州校区</Typography.Text>
           </Flex>
-          <Segmented<"route" | "closure">
-            size="small"
-            value={tab}
-            onChange={set_tab}
-            options={[
-              { value: "route", label: "路线", icon: <Route size={13} /> },
-              {
-                value: "closure",
-                icon: <Ban size={13} />,
-                label: (
-                  <Flex align="center" gap={4}>
-                    <span>管制</span>
-                    {state.closures.length > 0 && <Badge count={state.closures.length} size="small" />}
-                  </Flex>
-                ),
-              },
-            ]}
-          />
+          <Flex align="center" gap={4}>
+            <Tooltip title="道路管制">
+              <Badge count={state.closures.length} size="small">
+                <Button size="small" type={closure_drawer ? "primary" : "text"} icon={<Ban size={14} />} onClick={() => set_closure_drawer((v) => !v)} />
+              </Badge>
+            </Tooltip>
+            <Tooltip title={panel_open ? "收起面板" : "展开面板"}>
+              <Button size="small" type="text" icon={panel_open ? <ChevronUp size={15} /> : <ChevronDown size={15} />} onClick={() => set_panel_open((v) => !v)} />
+            </Tooltip>
+          </Flex>
         </Flex>
-        <div style={{ flex: 1, overflowY: "auto", padding: 16 }}>
-          {tab === "route" ? (
-            <route_planner_panel.view catalog={catalog} state={state} outcome={outcome} place_options={place_options} dispatch={dispatch} on_reset={() => dispatch({ type: "reset_query" })} />
-          ) : (
-            <road_closure_panel.view catalog={catalog} state={state} road_options={road_options} dispatch={dispatch} />
-          )}
-        </div>
-      </aside>
-      <main style={{ flex: 1, minWidth: 0, minHeight: 0, position: "relative" }}>
-        <campus_map_view.view catalog={catalog} geometry={geometry} state={state} active_route={outcome?.tag === "ok" ? outcome.value : null} dispatch={dispatch} on_open_closure_panel={() => set_tab("closure")} />
-      </main>
+
+        {panel_open && (
+          <div style={{ flex: 1, overflowY: "auto", padding: 14 }}>
+            <route_planner_panel.view
+              catalog={catalog}
+              state={state}
+              outcome={outcome}
+              place_options={place_options}
+              dispatch={dispatch}
+              on_focus_route={() => set_focus_seq((n) => n + 1)}
+              on_open_closures={() => set_closure_drawer(true)}
+              on_reset={() => dispatch({ type: "reset_query" })}
+            />
+          </div>
+        )}
+      </section>
+
+      <Drawer
+        title="道路管制"
+        placement="right"
+        size={340}
+        mask={false}
+        open={closure_drawer}
+        onClose={() => set_closure_drawer(false)}
+      >
+        <road_closure_panel.view catalog={catalog} state={state} road_options={road_options} dispatch={dispatch} />
+      </Drawer>
     </div>
   );
 }

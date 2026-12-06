@@ -1,4 +1,4 @@
-import { Button, Card, Flex, Segmented, Select, Tag, Typography } from "antd";
+import { Button, Card, Flex, Radio, Select, Tag, Typography } from "antd";
 import { Ban, CheckCircle2, RotateCcw } from "lucide-react";
 
 import { format_closure_edge, format_distance, format_road_label, format_road_spec, place_name_of } from "../domain/format";
@@ -14,32 +14,54 @@ function render_road_closure_panel(props: {
 }) {
   const { catalog, state, dispatch } = props;
   const road = catalog.roads[state.selected_road]!;
+  const from_name = place_name_of(catalog, road.from);
+  const to_name = place_name_of(catalog, road.to);
   const fwd = has_closure(state.closures, road.from, road.to);
   const rev = has_closure(state.closures, road.to, road.from);
 
+  const dir_options: readonly { readonly value: closure_direction; readonly label: string }[] = [
+    { value: "both", label: "双向" },
+    { value: "forward", label: `${from_name} → ${to_name}` },
+    { value: "reverse", label: `${to_name} → ${from_name}` },
+  ];
+
   return (
     <Flex vertical gap={12}>
-      <Select<road_id> showSearch placeholder="搜索路段" optionFilterProp="label" options={[...props.road_options]} value={road.id} onChange={(road_id) => dispatch({ type: "select_road", road_id, toggle_highlight: false })} style={{ width: "100%" }} />
+      <Select<road_id>
+        showSearch
+        placeholder="搜索路段"
+        optionFilterProp="label"
+        options={[...props.road_options]}
+        value={road.id}
+        onChange={(road_id) => dispatch({ type: "select_road", road_id, toggle_highlight: false })}
+        style={{ width: "100%" }}
+      />
 
       <Card size="small" style={{ background: "#f8fafc" }}>
         <Flex vertical gap={10}>
           <Flex justify="space-between" align="start" gap={8}>
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 13 }}>{format_road_label(road, catalog)}</div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontWeight: 600, fontSize: 13, wordBreak: "break-word" }}>{format_road_label(road, catalog)}</div>
               <Typography.Text type="secondary" style={{ fontSize: 11 }}>{`${format_distance(road.distance)} · ${format_road_spec(road, true)}`}</Typography.Text>
             </div>
-            <Tag color={fwd || rev ? "error" : "success"} style={{ margin: 0 }}>
+            <Tag color={fwd || rev ? "error" : "success"} style={{ margin: 0, flexShrink: 0 }}>
               {fwd && rev ? "双向封闭" : fwd || rev ? "单向封闭" : "正常通行"}
             </Tag>
           </Flex>
 
-          <Segmented<closure_direction>
-            block
-            size="small"
+          <Radio.Group
             value={state.closure_direction}
-            onChange={(direction) => dispatch({ type: "set_closure_direction", direction })}
-            options={[{ value: "both", label: "双向" }, { value: "forward", label: `${place_name_of(catalog, road.from)} →` }, { value: "reverse", label: `${place_name_of(catalog, road.to)} →` }]}
-          />
+            onChange={(e) => dispatch({ type: "set_closure_direction", direction: e.target.value as closure_direction })}
+            style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}
+          >
+            {dir_options.map((opt) => (
+              <Radio key={opt.value} value={opt.value} style={{ margin: 0, minWidth: 0 }}>
+                <Typography.Text ellipsis={{ tooltip: opt.label }} style={{ fontSize: 12, maxWidth: 235, display: "block" }}>
+                  {opt.label}
+                </Typography.Text>
+              </Radio>
+            ))}
+          </Radio.Group>
 
           <Flex gap={8}>
             <Button danger block icon={<Ban size={13} />} onClick={() => dispatch({ type: "apply_road_closure", road, close: true })}>封闭</Button>
@@ -56,12 +78,23 @@ function render_road_closure_panel(props: {
             <Typography.Text strong style={{ fontSize: 12 }}>{`已封闭（${state.closures.length}）`}</Typography.Text>
             <Button size="small" type="text" icon={<RotateCcw size={12} />} onClick={() => dispatch({ type: "reopen_all_roads" })}>恢复全部</Button>
           </Flex>
-          <Flex wrap gap={6}>
-            {state.closures.map((edge) => (
-              <Tag key={`${edge.from}_${edge.to}`} color="error" closable onClose={() => dispatch({ type: "remove_closure_edge", edge })} style={{ margin: 0 }}>
-                {format_closure_edge(edge, catalog)}
-              </Tag>
-            ))}
+          <Flex vertical gap={6}>
+            {state.closures.map((edge) => {
+              const label = format_closure_edge(edge, catalog);
+              return (
+                <Tag
+                  key={`${edge.from}_${edge.to}`}
+                  color="error"
+                  closable
+                  onClose={() => dispatch({ type: "remove_closure_edge", edge })}
+                  style={{ margin: 0, width: "100%", justifyContent: "space-between", padding: "3px 8px" }}
+                >
+                  <span title={label} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+                    {label}
+                  </span>
+                </Tag>
+              );
+            })}
           </Flex>
         </Flex>
       )}
