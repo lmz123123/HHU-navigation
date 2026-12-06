@@ -41,6 +41,7 @@ function render_workspace({ engine }: { readonly engine: navigation_engine }) {
         state={state}
         active_route={outcome?.tag === "ok" ? outcome.value : null}
         focus_route_seq={focus_seq}
+        closure_drawer_open={closure_drawer}
         dispatch={dispatch}
         on_open_closure_panel={() => set_closure_drawer(true)}
       />
@@ -87,7 +88,12 @@ function render_workspace({ engine }: { readonly engine: navigation_engine }) {
         size={340}
         mask={false}
         open={closure_drawer}
-        onClose={() => set_closure_drawer(false)}
+        onClose={() => {
+          set_closure_drawer(false);
+          if (state.highlight_selected_road) {
+            dispatch({ type: "select_road", road_id: state.selected_road, toggle_highlight: true });
+          }
+        }}
       >
         <road_closure_panel.view catalog={catalog} state={state} road_options={road_options} dispatch={dispatch} />
       </Drawer>

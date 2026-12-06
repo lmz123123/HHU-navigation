@@ -66,9 +66,29 @@ function map_bridge(props: {
   readonly focus_seq: number;
   readonly reset_seq: number;
   readonly on_dense: (dense: boolean) => void;
+  readonly on_clear_highlight: () => void;
 }) {
   const map = useMap();
-  useMapEvents({ zoomend: () => props.on_dense(map.getZoom() >= 0.35) });
+  useMapEvents({
+    zoomend: () => props.on_dense(map.getZoom() >= 0.35),
+    click: () => props.on_clear_highlight(),
+    popupopen: (e) => {
+      const el = e.popup.getElement();
+      const ll = e.popup.getLatLng();
+      if (!el || !ll) return;
+      const pt = map.latLngToContainerPoint(ll);
+      const size = map.getSize();
+      const below = pt.y < 190;
+      const half_w = Math.max(el.offsetWidth / 2, 120);
+      const min_x = (window.innerWidth > 720 ? 392 : 12) + half_w;
+      const max_x = size.x - 12 - half_w;
+      const dx = pt.x < min_x ? Math.round(min_x - pt.x) : pt.x > max_x ? Math.round(max_x - pt.x) : 0;
+      const tip_dx = Math.max(-(half_w - 22), Math.min(half_w - 22, -dx));
+      el.classList.toggle("popup_below", below);
+      el.style.translate = `${dx}px ${below ? "calc(100% + 36px)" : "0px"}`;
+      el.style.setProperty("--tip_dx", `${tip_dx}px`);
+    },
+  });
 
   useEffect(() => {
     if (props.focus_seq > 0 && props.route_line.length > 1) {
@@ -173,10 +193,16 @@ function render_campus_map_view(props: {
   readonly state: navigation_state;
   readonly active_route: planned_route | null;
   readonly focus_route_seq: number;
+  readonly closure_drawer_open: boolean;
   readonly dispatch: (action: navigation_action) => void;
   readonly on_open_closure_panel: () => void;
 }) {
   const { catalog, geometry, state, active_route, dispatch } = props;
+  const clear_highlight = () => {
+    if (state.highlight_selected_road) {
+      dispatch({ type: "select_road", road_id: state.selected_road, toggle_highlight: true });
+    }
+  };
   const [show_labels, set_show_labels] = useState(true);
   const [show_roads, set_show_roads] = useState(true);
   const [dense, set_dense] = useState(false);
@@ -215,7 +241,7 @@ function render_campus_map_view(props: {
       >
         <ImageOverlay url="/assets/campus-satellite.jpg" bounds={map_image_bounds} />
         <ZoomControl position="bottomright" />
-        <bridge.view route_line={route_line} focus_seq={props.focus_route_seq} reset_seq={reset_seq} on_dense={set_dense} />
+        <bridge.view route_line={route_line} focus_seq={props.focus_route_seq} reset_seq={reset_seq} on_dense={set_dense} on_clear_highlight={clear_highlight} />
 
         {catalog.roads.map((road) => {
           const pts = road_lines[road.id]!;
@@ -231,10 +257,17 @@ function render_campus_map_view(props: {
               <Polyline
                 positions={pts}
                 pathOptions={{ color, weight: selected ? 6 : road.road_class === "main_avenue" ? 3 : 2.4, opacity, dashArray: selected || road.road_class === "main_avenue" ? undefined : "6 6" }}
-                eventHandlers={{ click: () => dispatch({ type: "select_road", road_id: road.id, toggle_highlight: false }) }}
+                eventHandlers={{
+                  click: () => dispatch({ type: "select_road", road_id: road.id, toggle_highlight: false }),
+                  popupclose: () => {
+                    if (!props.closure_drawer_open && state.selected_road === road.id && state.highlight_selected_road) {
+                      dispatch({ type: "select_road", road_id: road.id, toggle_highlight: true });
+                    }
+                  },
+                }}
               >
                 <Tooltip sticky>{`${format_road_label(road, catalog)} · ${format_distance(road.distance)} · ${format_road_spec(road, true)}`}</Tooltip>
-                <Popup>
+                <Popup autoPan={false}>
                   <road_popup.view road={road} catalog={catalog} state={state} dispatch={dispatch} on_open_closure_panel={props.on_open_closure_panel} />
                 </Popup>
               </Polyline>
@@ -272,7 +305,7 @@ function render_campus_map_view(props: {
                   pathOptions={{ color: badge?.[1] ?? "#fff", weight: badge ? 2.8 : 1.1, opacity: badge ? 0.95 : 0.35, fillColor: badge?.[1] ?? "#fff", fillOpacity: badge ? 0.34 : 0.06 }}
                 >
                   <Tooltip sticky>{place.stop_minutes > 0 ? `${place.name}（停留 ${place.stop_minutes} 分钟）` : place.name}</Tooltip>
-                  <Popup><place_popup.view place={place} state={state} dispatch={dispatch} /></Popup>
+                  <Popup autoPan={false}><place_popup.view place={place} state={state} dispatch={dispatch} /></Popup>
                 </Polygon>
               )}
 
@@ -281,7 +314,7 @@ function render_campus_map_view(props: {
                   <CircleMarker center={anchor} radius={6} interactive={false} pathOptions={{ color: "#fff", weight: 2, fillColor: badge[1], fillOpacity: 1 }} />
                   <Marker position={anchor} icon={pin_icon(badge[0], badge[1])} zIndexOffset={badge[2] === "起" || badge[2] === "终" ? 1100 : 1000}>
                     <Tooltip key="pin" permanent direction="bottom" offset={[0, 6]} className="map_pin_tip">{`${badge[2]} · ${short_label(place.name)}`}</Tooltip>
-                    <Popup><place_popup.view place={place} state={state} dispatch={dispatch} /></Popup>
+                    <Popup autoPan={false}><place_popup.view place={place} state={state} dispatch={dispatch} /></Popup>
                   </Marker>
                 </>
               ) : (
@@ -289,9 +322,9 @@ function render_campus_map_view(props: {
                   {show_tip ? (
                     <Tooltip key="perm" permanent direction="bottom" offset={[0, 6]} className="map_label_tip">{short_label(place.name)}</Tooltip>
                   ) : (
-                    <Tooltip key="hover" direction="top">{place.name}</Tooltip>
+                    <Tooltip key="hover" direction="auto">{place.name}</Tooltip>
                   )}
-                  <Popup><place_popup.view place={place} state={state} dispatch={dispatch} /></Popup>
+                  <Popup autoPan={false}><place_popup.view place={place} state={state} dispatch={dispatch} /></Popup>
                 </CircleMarker>
               )}
             </Fragment>

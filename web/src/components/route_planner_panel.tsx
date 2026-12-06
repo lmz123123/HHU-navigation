@@ -114,9 +114,24 @@ function render_route_planner_panel(props: {
         </Flex>
 
         <Flex justify="space-between" align="center" style={{ marginTop: 8, paddingTop: 6, borderTop: "1px dashed #e2e8f0" }}>
-          <Button size="small" type="link" icon={<Plus size={13} />} disabled={!can_add_wp} onClick={() => set_adding_wp(true)} style={{ paddingInline: 2 }}>
-            {`途经点（${state.waypoints.length}/${max_waypoint_count}）`}
-          </Button>
+          <Flex align="center" gap={4}>
+            <Button size="small" type="link" icon={<Plus size={13} />} disabled={!can_add_wp} onClick={() => set_adding_wp(true)} style={{ paddingInline: 2 }}>
+              {`途经点（${state.waypoints.length}/${max_waypoint_count}）`}
+            </Button>
+            {(state.start !== null || state.end !== null || state.waypoints.length > 0) && (
+              <Button
+                size="small"
+                type="text"
+                onClick={() => {
+                  props.on_reset();
+                  if (state.waypoints.length > 0) dispatch({ type: "set_waypoints", waypoints: [] });
+                }}
+                style={{ fontSize: 12, color: "#64748b", paddingInline: 4 }}
+              >
+                清空
+              </Button>
+            )}
+          </Flex>
           {state.waypoints.length > 1 && (
             <Flex align="center" gap={4} style={{ fontSize: 12, color: "#475569" }}>
               <Sparkles size={12} color="#d97706" />
