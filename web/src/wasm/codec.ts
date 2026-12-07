@@ -8,7 +8,10 @@ import {
   type plan_outcome,
   type plan_request,
   type planned_route,
+  type road_class,
   type road_id,
+  type road_info,
+  type road_surface,
   type route_preference,
   type route_segment,
   type seconds,
@@ -16,18 +19,30 @@ import {
   type waypoint_order,
 } from "../domain/types";
 
-export const expected_wasm_abi_version = 8;
-export type map_load_error = "invalid_json" | "missing_field" | "capacity_exceeded" | "invalid_topology";
+export const expected_wasm_abi_version = 10;
+export type map_load_error = "capacity_exceeded" | "invalid_topology";
 export type map_summary = { readonly place_count: number; readonly road_count: number };
+export type wasm_catalog_input = {
+  readonly library_nodes: readonly place_id[];
+  readonly place_stops: readonly minutes[];
+  readonly roads: readonly road_info[];
+};
 
 const max_place_count = 128;
+const max_road_count = 256;
+const road_words = 6;
 const words_per_place = max_place_count / 32;
 const mode_code: Record<travel_mode, number> = { walk: 0, bike: 1 };
 const pref_code: Record<route_preference, number> = { shortest_distance: 0, accessible_smooth: 1 };
 const order_code: Record<waypoint_order, number> = { fixed: 0, optimal: 1 };
-const load_errors: readonly map_load_error[] = ["invalid_json", "missing_field", "capacity_exceeded", "invalid_topology"];
+const road_class_code: Record<road_class, number> = { minor_path: 0, main_avenue: 1 };
+const road_surface_code: Record<road_surface, number> = { level: 0, stairs: 1 };
+const load_errors: readonly map_load_error[] = ["capacity_exceeded", "invalid_topology"];
 const plan_errors: readonly plan_failure[] = ["unreachable", "invalid_input", "too_many_waypoints", "duplicate_waypoint", "waypoint_matches_endpoint"];
 
+const place_stops_base = words_per_place;
+const roads_base = place_stops_base + 1 + max_place_count;
+const catalog_total_words = roads_base + 1 + max_road_count * road_words;
 const closures_base = 6 + max_waypoint_count;
 const route_segs_base = 5 + max_waypoint_count;
 
@@ -41,10 +56,30 @@ export function decode_expected<t, e>(
   return tag === 0 ? { tag: "ok", value: decode_ok(ptr + 4) } : { tag: "err", error: decode_err(ptr + 4) };
 }
 
-export function write_utf8_bytes(memory: WebAssembly.Memory, ptr: number, cap: number, bytes: Uint8Array): boolean {
-  if (bytes.byteLength > cap) return false;
-  new Uint8Array(memory.buffer, ptr, bytes.byteLength).set(bytes);
-  return true;
+export function encode_campus_catalog(memory: WebAssembly.Memory, ptr: number, input: wasm_catalog_input): void {
+  const w = new Uint32Array(memory.buffer, ptr, catalog_total_words);
+  w.fill(0);
+  for (const id of input.library_nodes) {
+    if (id < max_place_count) {
+      const slot = id >>> 5;
+      w[slot] = (w[slot]! | (1 << (id & 31))) >>> 0;
+    }
+  }
+  w[place_stops_base] = input.place_stops.length;
+  for (let i = 0; i < Math.min(input.place_stops.length, max_place_count); ++i) {
+    w[place_stops_base + 1 + i] = input.place_stops[i]!;
+  }
+  w[roads_base] = input.roads.length;
+  for (let i = 0; i < Math.min(input.roads.length, max_road_count); ++i) {
+    const r = input.roads[i]!;
+    const base = roads_base + 1 + i * road_words;
+    w[base] = r.from;
+    w[base + 1] = r.to;
+    w[base + 2] = r.distance;
+    w[base + 3] = road_class_code[r.road_class];
+    w[base + 4] = road_surface_code[r.surface];
+    w[base + 5] = r.fixed_delay;
+  }
 }
 
 export function decode_map_load_result(memory: WebAssembly.Memory, ptr: number): expected<map_summary, map_load_error> {

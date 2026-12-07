@@ -3,6 +3,8 @@
 
 #include "nav/campus_catalog.hpp"
 
+#include <expected>
+
 namespace nav {
 
 /// 路线规划请求（不含指针，直接放进 WASM 线性内存供前端填写）。
@@ -30,7 +32,7 @@ enum class plan_failure : uint32_t {
   waypoint_matches_endpoint = 4u
 };
 
-using plan_outcome = expected<planned_route, plan_failure>;
+using plan_outcome = std::expected<planned_route, plan_failure>;
 
 plan_outcome plan_route(const campus_catalog &catalog, const plan_request &request) noexcept;
 

@@ -15,24 +15,24 @@ import {
 import {
   decode_map_load_result,
   decode_plan_result,
+  encode_campus_catalog,
   encode_plan_request,
   expected_wasm_abi_version,
-  write_utf8_bytes,
+  type wasm_catalog_input,
 } from "./codec";
 
 type nav_wasm_exports = {
   readonly memory: WebAssembly.Memory;
   readonly nav_wasm_init: () => number;
-  readonly nav_wasm_map_buffer_ptr: () => number;
-  readonly nav_wasm_map_buffer_cap: () => number;
-  readonly nav_wasm_load_map: (byte_len: number) => number;
+  readonly nav_wasm_catalog_ptr: () => number;
+  readonly nav_wasm_load_map: () => number;
   readonly nav_wasm_plan_request_ptr: () => number;
   readonly nav_wasm_plan_execute: () => number;
 };
 
 type raw_campus_json = {
   readonly places: readonly { readonly name: string; readonly stop_minutes?: number; readonly junction?: boolean; readonly shape?: string; readonly anchor: point_2d }[];
-  readonly areas?: readonly { readonly name: string; readonly stop_minutes?: number; readonly shape: string; readonly anchor: point_2d; readonly entrances: readonly number[] }[];
+  readonly areas?: readonly { readonly name: string; readonly stop_minutes?: number; readonly is_library?: boolean; readonly shape: string; readonly anchor: point_2d; readonly entrances: readonly number[] }[];
   readonly roads: readonly { readonly from: number; readonly to: number; readonly distance_cm: number; readonly main: boolean; readonly stairs?: boolean; readonly delay?: number; readonly points: readonly point_2d[] }[];
 };
 
@@ -45,45 +45,72 @@ export type navigation_engine = {
 
 const utf8_decoder = new TextDecoder("utf-8");
 
-function parse_frontend_map(bytes: Uint8Array, expected_places: number, expected_roads: number) {
-  const raw = JSON.parse(utf8_decoder.decode(bytes)) as raw_campus_json;
-  if (raw.places.length !== expected_places || raw.roads.length !== expected_roads) {
-    throw new Error("校园地图数据数量与 WASM 校验结果不一致");
+const is_u32 = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0xffffffff;
+
+function parse_frontend_map(bytes: Uint8Array) {
+  const raw = JSON.parse(utf8_decoder.decode(bytes)) as Partial<raw_campus_json>;
+  if (!raw || !Array.isArray(raw.places) || !Array.isArray(raw.roads)) {
+    throw new Error("校园地图 JSON 缺少必要字段");
   }
-  const places: place_info[] = raw.places.map((p, i) => ({
-    id: i as place_id,
-    name: p.name,
-    stop_minutes: (p.stop_minutes ?? 0) as minutes,
-    is_junction: Boolean(p.junction),
-    entrances: [i as place_id],
-  }));
+
+  const place_stops: minutes[] = [];
+  const places: place_info[] = raw.places.map((p, i) => {
+    const stop = p.stop_minutes ?? 0;
+    if (!is_u32(stop)) throw new Error("校园地图 JSON 的 stop_minutes 字段非法");
+    place_stops.push(stop as minutes);
+    return {
+      id: i as place_id,
+      name: p.name,
+      stop_minutes: stop as minutes,
+      is_junction: Boolean(p.junction),
+      entrances: [i as place_id],
+    };
+  });
   const place_geoms: place_geometry[] = raw.places.map((p) => ({ shape: p.shape ?? "", anchor: p.anchor }));
+  const library_nodes: place_id[] = [];
 
   for (const area of raw.areas ?? []) {
+    const entrances = area.entrances.map((e) => {
+      if (!is_u32(e) || e >= raw.places!.length) throw new Error("校园地图 JSON 的区域入口字段非法");
+      return e as place_id;
+    });
+    if (area.is_library) library_nodes.push(...entrances);
     places.push({
       id: places.length as place_id,
       name: area.name,
       stop_minutes: (area.stop_minutes ?? 0) as minutes,
       is_junction: false,
-      entrances: area.entrances.map((e) => e as place_id),
+      entrances,
     });
     place_geoms.push({ shape: area.shape, anchor: area.anchor });
   }
 
+  const roads = raw.roads.map((r, i) => {
+    const delay = r.delay ?? 0;
+    if (!is_u32(r.from) || !is_u32(r.to) || !is_u32(r.distance_cm) || typeof r.main !== "boolean" || !is_u32(delay)) {
+      throw new Error("校园地图 JSON 的道路字段非法");
+    }
+    return {
+      id: i as road_id,
+      from: r.from as place_id,
+      to: r.to as place_id,
+      distance: r.distance_cm as centimeters,
+      road_class: r.main ? ("main_avenue" as const) : ("minor_path" as const),
+      surface: r.stairs ? ("stairs" as const) : ("level" as const),
+      fixed_delay: delay as seconds,
+    };
+  });
+
+  const wasm_catalog: wasm_catalog_input = {
+    library_nodes,
+    place_stops,
+    roads,
+  };
+
   return {
-    catalog: {
-      places,
-      roads: raw.roads.map((r, i) => ({
-        id: i as road_id,
-        from: r.from as place_id,
-        to: r.to as place_id,
-        distance: r.distance_cm as centimeters,
-        road_class: r.main ? ("main_avenue" as const) : ("minor_path" as const),
-        surface: r.stairs ? ("stairs" as const) : ("level" as const),
-        fixed_delay: (r.delay ?? 0) as seconds,
-      })),
-    },
+    catalog: { places, roads },
     geometry: { places: place_geoms, roads: raw.roads.map((r) => r.points) } as campus_geometry_data,
+    wasm_catalog,
   };
 }
 
@@ -148,16 +175,14 @@ function plan_route_with_areas(
 }
 
 export async function create_navigation_engine_from_bytes(wasm_bytes: BufferSource, map_bytes: Uint8Array): Promise<navigation_engine> {
+  const { catalog, geometry, wasm_catalog } = parse_frontend_map(map_bytes);
   const { instance } = await WebAssembly.instantiate(wasm_bytes, {});
   const ex = instance.exports as unknown as nav_wasm_exports;
   if (ex.nav_wasm_init() !== expected_wasm_abi_version) throw new Error("WASM ABI 版本不匹配");
-  if (!write_utf8_bytes(ex.memory, ex.nav_wasm_map_buffer_ptr(), ex.nav_wasm_map_buffer_cap(), map_bytes)) {
-    throw new Error("校园地图 JSON 超过 WASM 缓冲区上限");
-  }
-  const loaded = decode_map_load_result(ex.memory, ex.nav_wasm_load_map(map_bytes.byteLength));
-  if (loaded.tag === "err") throw new Error(`WASM 解析校园地图失败：${loaded.error}`);
+  encode_campus_catalog(ex.memory, ex.nav_wasm_catalog_ptr(), wasm_catalog);
+  const loaded = decode_map_load_result(ex.memory, ex.nav_wasm_load_map());
+  if (loaded.tag === "err") throw new Error(`WASM 校验校园地图失败：${loaded.error}`);
 
-  const { catalog, geometry } = parse_frontend_map(map_bytes, loaded.value.place_count, loaded.value.road_count);
   const req_ptr = ex.nav_wasm_plan_request_ptr();
   return {
     catalog,

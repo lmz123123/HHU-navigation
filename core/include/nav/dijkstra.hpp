@@ -1,8 +1,9 @@
 #ifndef nav_dijkstra_hpp
 #define nav_dijkstra_hpp
 
-#include "nav/algo.hpp"
 #include "nav/graph.hpp"
+
+#include <algorithm>
 
 namespace nav {
 
@@ -14,8 +15,8 @@ struct shortest_path_tree {
   static constexpr shortest_path_tree from_origin(place_id origin, uint32_t place_count) noexcept {
     shortest_path_tree tree{};
     tree.origin = origin;
-    fill(tree.cost_to, tree.cost_to + place_count, route_cost::unreachable());
-    tree.cost_to[origin.value] = route_cost::zero();
+    std::fill(tree.cost_to, tree.cost_to + place_count, route_cost::unreachable());
+    tree.cost_to[origin] = route_cost::zero();
     return tree;
   }
 };

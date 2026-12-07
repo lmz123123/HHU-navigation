@@ -144,6 +144,24 @@ describe("wasm navigation engine integration", () => {
       const lib_nodes = new Set(engine.catalog.places[lib]!.entrances);
       expect(bike_n_to_s.value.segments.some((s) => lib_nodes.has(s.to))).toBe(false);
     }
+
+    // 步行从公教 A/B/F 到公教 C/D/E：因入馆减权 25m，优先经图书馆广场（273m - 25m < 外圈 270m）
+    const abf = engine.find_place("公共教学楼（A/B/F区）")!;
+    const cde = engine.find_place("公共教学楼（C/D/E区）")!;
+    const walk_via_lib = engine.plan_route({
+      start: abf,
+      end: cde,
+      waypoints: [],
+      travel_mode: "walk",
+      preference: "shortest_distance",
+      waypoint_order: "fixed",
+      closures: [],
+    });
+    expect(walk_via_lib.tag).toBe("ok");
+    if (walk_via_lib.tag === "ok") {
+      const lib_nodes = new Set(engine.catalog.places[lib]!.entrances);
+      expect(walk_via_lib.value.segments.some((s) => lib_nodes.has(s.to))).toBe(true);
+    }
   });
 
   it("plans multi-waypoint routes across all 3 multi-entrance areas, respects closures, and maps leaflet geometry", () => {
@@ -205,6 +223,64 @@ describe("wasm navigation engine integration", () => {
     expect(fwd_arrow.deg).not.toBe(rev_arrow.deg);
   });
 
+  it("connects all 49 POIs pairwise and reaches all 127 base nodes across all travel modes and preferences", () => {
+    const modes = ["walk", "bike"] as const;
+    const prefs = ["shortest_distance", "accessible_smooth"] as const;
+    const poi_count = 49;
+    const base_node_count = 127;
+
+    for (const travel_mode of modes) {
+      for (const preference of prefs) {
+        for (let s = 0; s < poi_count; ++s) {
+          for (let e = 0; e < poi_count; ++e) {
+            const out = engine.plan_route({
+              start: pid(s),
+              end: pid(e),
+              waypoints: [],
+              travel_mode,
+              preference,
+              waypoint_order: "fixed",
+              closures: [],
+            });
+            expect(out.tag).toBe("ok");
+            if (out.tag !== "ok") continue;
+            if (s === e) {
+              expect(out.value.segments).toHaveLength(0);
+              expect(out.value.total_distance).toBe(0);
+              continue;
+            }
+            expect(out.value.segments.length).toBeGreaterThan(0);
+            expect(out.value.segments[0]!.from).toBe(pid(s));
+            expect(out.value.segments.at(-1)!.to).toBe(pid(e));
+
+            let dist_sum = 0;
+            let sec_sum = 0;
+            for (let k = 0; k < out.value.segments.length; ++k) {
+              const seg = out.value.segments[k]!;
+              dist_sum += seg.distance;
+              sec_sum += seg.travel_time;
+              if (k > 0) expect(out.value.segments[k - 1]!.to).toBe(seg.from);
+            }
+            expect(dist_sum).toBe(out.value.total_distance);
+            expect(sec_sum).toBe(out.value.travel_time);
+          }
+        }
+        for (let node = poi_count; node < base_node_count; ++node) {
+          const out = engine.plan_route({
+            start: pid(0),
+            end: pid(node),
+            waypoints: [],
+            travel_mode,
+            preference,
+            waypoint_order: "fixed",
+            closures: [],
+          });
+          expect(out.tag).toBe("ok");
+        }
+      }
+    }
+  });
+
   it("rejects invalid waypoint requests and malformed campus json cleanly", async () => {
     const too_many = engine.plan_route({
       start: pid(0),
@@ -228,9 +304,17 @@ describe("wasm navigation engine integration", () => {
     });
     expect(next.tag === "ok" && next.value.segments.length === 1).toBe(true);
 
-    const bad_json = new TextEncoder().encode(
-      '{"places":[{"name":"A"}],"roads":[{"from":0,"to":0,"distance_cm":1000,"main":true}]}',
+    const bad_topology = new TextEncoder().encode(
+      '{"places":[{"name":"A","anchor":[0,0]}],"roads":[{"from":0,"to":0,"distance_cm":1000,"main":true,"points":[]}]}',
     );
-    await expect(create_navigation_engine_from_bytes(wasm_bytes, bad_json)).rejects.toThrow("invalid_topology");
+    await expect(create_navigation_engine_from_bytes(wasm_bytes, bad_topology)).rejects.toThrow("invalid_topology");
+
+    const too_many_places = new TextEncoder().encode(
+      JSON.stringify({
+        places: Array.from({ length: 129 }, (_, i) => ({ name: `P${i}`, anchor: [0, 0] })),
+        roads: [],
+      }),
+    );
+    await expect(create_navigation_engine_from_bytes(wasm_bytes, too_many_places)).rejects.toThrow("capacity_exceeded");
   });
 });

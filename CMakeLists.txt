@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(hhu_campus_navigation VERSION 3.0.0 LANGUAGES CXX)
 
-option(nav_build_tests "Build native C++20 unit tests" ON)
+option(nav_build_tests "Build native C++23 unit tests" ON)
 option(nav_enable_sanitizers "Enable ASan and UBSan for native builds" OFF)
 
 set(nav_wasm_output_dir "${CMAKE_SOURCE_DIR}/web/public/wasm"
@@ -12,7 +12,7 @@ set(nav_wasm_linker ""
 set(nav_wasm_linker_extra_flags ""
     CACHE STRING "Optional semicolon-separated extra flags passed first to nav_wasm_linker")
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -36,7 +36,7 @@ function(nav_apply_strict_cxx_flags target_name)
 endfunction()
 
 set(nav_core_sources
-    core/src/domain/campus_json.cpp
+    core/src/domain/campus_catalog.cpp
     core/src/domain/edge_policy.cpp
     core/src/routing/dijkstra.cpp
     core/src/routing/graph_build.cpp
@@ -117,9 +117,6 @@ else()
 
         add_executable(campus_nav_tests core/tests/test_main.cpp)
         target_link_libraries(campus_nav_tests PRIVATE campus_nav_abi)
-        target_compile_definitions(campus_nav_tests PRIVATE
-            nav_campus_json_path="${CMAKE_CURRENT_SOURCE_DIR}/web/public/assets/campus.json"
-        )
         nav_apply_strict_cxx_flags(campus_nav_tests)
 
         if(nav_enable_sanitizers AND NOT MSVC)

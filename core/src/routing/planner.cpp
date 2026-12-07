@@ -1,7 +1,8 @@
 #include "nav/planner.hpp"
-#include "nav/algo.hpp"
 #include "nav/dijkstra.hpp"
 #include "nav/waypoint_order.hpp"
+
+#include <algorithm>
 
 namespace nav {
 namespace {
@@ -13,33 +14,33 @@ namespace {
 /// - `req`: 规划请求。
 ///
 /// # Returns
-/// 合法返回 `none()`，否则返回对应的错误码。
-option<plan_failure> validate_request(uint32_t place_count, const plan_request &req) noexcept {
-  if (req.start.value >= place_count || req.end.value >= place_count ||
+/// 合法返回 `std::nullopt`，否则返回对应的错误码。
+std::optional<plan_failure> validate_request(uint32_t place_count, const plan_request &req) noexcept {
+  if (req.start >= place_count || req.end >= place_count ||
       static_cast<uint32_t>(req.policy.mode) > static_cast<uint32_t>(travel_mode::bike) ||
       static_cast<uint32_t>(req.policy.preference) > static_cast<uint32_t>(route_preference::accessible_smooth) ||
       static_cast<uint32_t>(req.order) > static_cast<uint32_t>(waypoint_order::optimal)) {
-    return option<plan_failure>::make_some(plan_failure::invalid_input);
+    return plan_failure::invalid_input;
   }
   if (req.waypoints.count > max_waypoints) {
-    return option<plan_failure>::make_some(plan_failure::too_many_waypoints);
+    return plan_failure::too_many_waypoints;
   }
 
   // seen 的第 id 位记录该途经点是否出现过，顺便一起检查越界和与起终点重合。
   place_bitset seen{};
   for (place_id stop : req.waypoints) {
-    if (stop.value >= place_count) {
-      return option<plan_failure>::make_some(plan_failure::invalid_input);
+    if (stop >= place_count) {
+      return plan_failure::invalid_input;
     }
     if (stop == req.start || stop == req.end) {
-      return option<plan_failure>::make_some(plan_failure::waypoint_matches_endpoint);
+      return plan_failure::waypoint_matches_endpoint;
     }
-    if (seen.test(stop.value)) {
-      return option<plan_failure>::make_some(plan_failure::duplicate_waypoint);
+    if (seen.test(stop)) {
+      return plan_failure::duplicate_waypoint;
     }
-    seen.set(stop.value);
+    seen.set(stop);
   }
-  return option<plan_failure>::none();
+  return std::nullopt;
 }
 
 /// 从最短路树回溯出这一段的路线，追加进 `route` 并累加距离和耗时。
@@ -52,17 +53,17 @@ option<plan_failure> validate_request(uint32_t place_count, const plan_request &
 /// # Returns
 /// 可达返回 `true`，不可达返回 `false`。
 bool append_leg(const shortest_path_tree &tree, place_id destination, planned_route &route) noexcept {
-  if (tree.cost_to[destination.value].is_unreachable())
+  if (tree.cost_to[destination].is_unreachable())
     return false;
 
   // 从终点沿 incoming 倒推回起点，再翻转成正向路段。
   fixed_vec<route_segment, max_path_edges_per_leg> leg{};
   for (place_id at = destination; at != tree.origin;) {
-    const route_segment seg = tree.incoming[at.value];
+    const route_segment seg = tree.incoming[at];
     leg.push(seg);
     at = seg.from;
   }
-  reverse(leg.begin(), leg.end());
+  std::reverse(leg.begin(), leg.end());
 
   for (const route_segment &seg : leg) {
     route.segments.push(seg);
@@ -83,8 +84,8 @@ bool append_leg(const shortest_path_tree &tree, place_id destination, planned_ro
 /// # Returns
 /// 成功返回规划好的路线，失败返回错误原因。
 plan_outcome plan_route(const campus_catalog &catalog, const plan_request &request) noexcept {
-  if (const auto err = validate_request(catalog.place_stops.count, request); err.is_some()) {
-    return plan_outcome::make_err(err.value());
+  if (const auto err = validate_request(catalog.place_stops.count, request)) {
+    return std::unexpected(*err);
   }
 
   // 先对起点和每个途经点各跑一次 Dijkstra（最多 6 棵树），后面排序和拼路线都直接查表。
@@ -99,10 +100,10 @@ plan_outcome plan_route(const campus_catalog &catalog, const plan_request &reque
   auto active = ordered_waypoints::in_input_order(request.waypoints);
   if (request.order == waypoint_order::optimal && request.waypoints.count > 1u) {
     const auto ordered = optimize_waypoint_order(key_trees, request.waypoints, request.end);
-    if (ordered.is_none()) {
-      return plan_outcome::make_err(plan_failure::unreachable);
+    if (!ordered) {
+      return std::unexpected(plan_failure::unreachable);
     }
-    active = ordered.value();
+    active = *ordered;
   }
 
   planned_route route{};
@@ -115,15 +116,15 @@ plan_outcome plan_route(const campus_catalog &catalog, const plan_request &reque
     const place_id target = is_waypoint_leg ? active.places[leg] : request.end;
 
     if (!append_leg(key_trees[current_tree_slot], target, route)) {
-      return plan_outcome::make_err(plan_failure::unreachable);
+      return std::unexpected(plan_failure::unreachable);
     }
     if (is_waypoint_leg) {
-      route.totals.waypoint_stop_time += catalog.place_stops[target.value];
+      route.totals.waypoint_stop_time += catalog.place_stops[target];
       current_tree_slot = active.tree_slots[leg];
     }
   }
 
-  return plan_outcome::make_ok(route);
+  return route;
 }
 
 } // namespace nav

@@ -13,19 +13,12 @@ inline constexpr uint32_t max_legs = max_waypoints + 1u;
 inline constexpr uint32_t max_path_edges_per_leg = max_places - 1u;
 inline constexpr uint32_t max_route_segments = max_legs * max_path_edges_per_leg;
 
-struct place_id_tag {};
-struct road_id_tag {};
-struct centimeters_tag {};
-struct route_weight_tag {};
-struct seconds_tag {};
-struct minutes_tag {};
-
-using place_id = strong_u32<place_id_tag>;
-using road_id = strong_u32<road_id_tag>;
-using centimeters = strong_u32<centimeters_tag>;
-using route_weight = strong_u32<route_weight_tag>;
-using seconds = strong_u32<seconds_tag>;
-using minutes = strong_u32<minutes_tag>;
+using place_id = uint32_t;
+using road_id = uint32_t;
+using centimeters = uint32_t;
+using route_weight = uint32_t;
+using seconds = uint32_t;
+using minutes = uint32_t;
 
 struct directed_edge {
   place_id from;
@@ -81,8 +74,8 @@ struct route_cost {
   uint32_t library_visits;
   route_weight weight;
 
-  static constexpr route_cost zero() noexcept { return {0u, {0u}}; }
-  static constexpr route_cost unreachable() noexcept { return {UINT32_MAX, {UINT32_MAX}}; }
+  static constexpr route_cost zero() noexcept { return {0u, 0u}; }
+  static constexpr route_cost unreachable() noexcept { return {UINT32_MAX, UINT32_MAX}; }
 
   constexpr bool is_unreachable() const noexcept { return library_visits == UINT32_MAX; }
 

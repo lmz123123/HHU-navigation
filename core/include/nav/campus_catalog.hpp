@@ -3,11 +3,14 @@
 
 #include "nav/types.hpp"
 
+#include <expected>
+
 namespace nav {
 
-/// 校园路网数据，仅保存导航计算需要的地点停靠时长、图书馆编号和道路表。
+/// 校园路网数据，仅保存导航计算需要的图书馆节点集合、地点停靠时长和道路表。
+/// 标准布局且不含指针，直接放进 WASM 线性内存供前端填写。
 struct campus_catalog {
-  option<place_id> library_id;
+  place_bitset library_nodes;
   fixed_vec<minutes, max_places> place_stops;
   fixed_vec<road_info, max_roads> roads;
 };
@@ -18,15 +21,13 @@ struct map_summary {
 };
 
 enum class map_load_error : uint32_t {
-  invalid_json = 0u,
-  missing_field = 1u,
-  capacity_exceeded = 2u,
-  invalid_topology = 3u
+  capacity_exceeded = 0u,
+  invalid_topology = 1u
 };
 
-using map_load_outcome = expected<map_summary, map_load_error>;
+using map_load_outcome = std::expected<map_summary, map_load_error>;
 
-map_load_outcome parse_campus_json(const uint8_t *utf8_json, size_t byte_length, campus_catalog &out_catalog) noexcept;
+map_load_outcome validate_catalog(const campus_catalog &catalog) noexcept;
 
 } // namespace nav
 

@@ -5,75 +5,124 @@
 #include "wasm_abi.hpp"
 
 #include <stdio.h>
-#include <string.h>
 
 namespace {
 
-uint8_t campus_json_bytes[nav::wasm_map_buffer_capacity];
-size_t campus_json_len = 0u;
-nav::campus_catalog test_catalog{};
-
-void load_campus_json_fixture() {
-  FILE *fp = fopen(nav_campus_json_path, "rb");
-  test_expect(fp != nullptr);
-  campus_json_len = fread(campus_json_bytes, 1u, sizeof(campus_json_bytes), fp);
-  const int eof_byte = fgetc(fp);
-  fclose(fp);
-  test_expect(campus_json_len > 0u && eof_byte == EOF);
-
-  const auto loaded = nav::parse_campus_json(campus_json_bytes, campus_json_len, test_catalog);
-  test_expect(loaded.is_ok());
-  test_expect(loaded.value().place_count == 127u);
-  test_expect(loaded.value().road_count == 186u);
-  test_expect(test_catalog.library_id.is_none());
+nav::road_info make_road(uint32_t from, uint32_t to, uint32_t distance_cm, nav::road_class kind,
+                         nav::road_surface surface = nav::road_surface::level, uint32_t delay_s = 0u) noexcept {
+  return {from, to, distance_cm, kind, surface, delay_s};
 }
 
 nav::plan_request make_basic_request(uint32_t start_id, uint32_t end_id, nav::travel_mode mode,
                                      nav::route_preference preference) noexcept {
   nav::plan_request req{};
-  req.start = {start_id};
-  req.end = {end_id};
+  req.start = start_id;
+  req.end = end_id;
   req.policy = {mode, preference};
   req.order = nav::waypoint_order::fixed;
   return req;
 }
 
-void test_json_parser_validation() {
-  nav::campus_catalog scratch{};
+/// 构造一个小规模合成图，同时填充 128 个节点以覆盖高位 bitset（>= 96）。
+nav::campus_catalog make_synthetic_catalog() noexcept {
+  nav::campus_catalog cat{};
+  cat.library_nodes.set(2u);
+  cat.library_nodes.set(8u);
+  for (uint32_t i = 0u; i < nav::max_places; ++i) {
+    cat.place_stops.push(0u);
+  }
+  cat.place_stops[1] = 10u;
+  cat.place_stops[3] = 15u;
+  cat.place_stops[4] = 20u;
+  cat.place_stops[5] = 25u;
+  cat.place_stops[6] = 30u;
 
-  const char *bad_syntax = R"({"places": [)";
-  auto res = nav::parse_campus_json(reinterpret_cast<const uint8_t *>(bad_syntax), strlen(bad_syntax), scratch);
-  test_expect(!res.is_ok() && res.error() == nav::map_load_error::invalid_json);
-  test_expect(scratch.place_stops.count == 0u);
+  // 低区测试子图：0-1-2(图书馆)-3-4-5-6 环线 + 台阶捷径 + 绕图书馆大路 + 图书馆内部连接 2-8。
+  cat.roads.push(make_road(0u, 1u, 10000u, nav::road_class::main_avenue));
+  cat.roads.push(make_road(1u, 2u, 10000u, nav::road_class::main_avenue));
+  cat.roads.push(make_road(2u, 3u, 10000u, nav::road_class::main_avenue));
+  cat.roads.push(make_road(1u, 3u, 26000u, nav::road_class::main_avenue)); // 骑行绕开图书馆的大路
+  cat.roads.push(make_road(0u, 3u, 14250u, nav::road_class::minor_path, nav::road_surface::stairs, 90u)); // 台阶捷径
+  cat.roads.push(make_road(3u, 4u, 12000u, nav::road_class::main_avenue));
+  cat.roads.push(make_road(4u, 5u, 12000u, nav::road_class::main_avenue));
+  cat.roads.push(make_road(5u, 6u, 12000u, nav::road_class::main_avenue));
+  cat.roads.push(make_road(6u, 7u, 12000u, nav::road_class::main_avenue));
+  cat.roads.push(make_road(0u, 4u, 18000u, nav::road_class::minor_path));
+  cat.roads.push(make_road(2u, 8u, 10000u, nav::road_class::minor_path));
 
-  const char *missing_roads = R"({"places": [{"name": "A"}]})";
-  res = nav::parse_campus_json(reinterpret_cast<const uint8_t *>(missing_roads), strlen(missing_roads), scratch);
-  test_expect(!res.is_ok() && res.error() == nav::map_load_error::missing_field);
+  // 高位节点三角形（125-126-127），验证 128 位封路位图的第 4 个 32 位词。
+  cat.roads.push(make_road(125u, 126u, 10000u, nav::road_class::main_avenue));
+  cat.roads.push(make_road(125u, 127u, 15000u, nav::road_class::main_avenue));
+  cat.roads.push(make_road(127u, 126u, 15000u, nav::road_class::main_avenue));
+  return cat;
+}
 
-  const char *self_loop =
-      R"({"places":[{"name":"A"},{"name":"B"}],"roads":[{"from":0,"to":0,"distance_cm":1000,"main":true}]})";
-  res = nav::parse_campus_json(reinterpret_cast<const uint8_t *>(self_loop), strlen(self_loop), scratch);
-  test_expect(!res.is_ok() && res.error() == nav::map_load_error::invalid_topology);
+void test_catalog_validation() {
+  const auto valid = make_synthetic_catalog();
+  auto res = nav::validate_catalog(valid);
+  test_expect(res.has_value());
+  test_expect(res->place_count == nav::max_places);
+  test_expect(res->road_count == 14u);
 
-  const char *dup_road =
-      R"({"places":[{"name":"A"},{"name":"B"}],"roads":[{"from":0,"to":1,"distance_cm":1000,"main":true},{"from":1,"to":0,"distance_cm":2000,"main":false}]})";
-  res = nav::parse_campus_json(reinterpret_cast<const uint8_t *>(dup_road), strlen(dup_road), scratch);
-  test_expect(!res.is_ok() && res.error() == nav::map_load_error::invalid_topology);
+  nav::campus_catalog empty{};
+  res = nav::validate_catalog(empty);
+  test_expect(!res && res.error() == nav::map_load_error::invalid_topology);
 
-  const char *extra_ok =
-      R"({"library_id":null,"extra":{"nested":[1,-2.5e2,true,false,null,"x\"y"]},"places":[{"name":"北\"门","stop_minutes":15},{"name":"B"}],"roads":[{"from":0,"to":1,"distance_cm":5000,"main":true}]})";
-  res = nav::parse_campus_json(reinterpret_cast<const uint8_t *>(extra_ok), strlen(extra_ok), scratch);
-  test_expect(res.is_ok() && res.value().place_count == 2u && res.value().road_count == 1u);
-  test_expect(scratch.library_id.is_none());
-  test_expect(scratch.place_stops[0].value == 15u && scratch.place_stops[1].value == 0u);
+  auto over_places = valid;
+  over_places.place_stops.count = nav::max_places + 1u;
+  res = nav::validate_catalog(over_places);
+  test_expect(!res && res.error() == nav::map_load_error::capacity_exceeded);
+
+  auto over_roads = valid;
+  over_roads.roads.count = nav::max_roads + 1u;
+  res = nav::validate_catalog(over_roads);
+  test_expect(!res && res.error() == nav::map_load_error::capacity_exceeded);
+
+  nav::campus_catalog bad_lib{};
+  bad_lib.place_stops.push(0u);
+  bad_lib.place_stops.push(0u);
+  bad_lib.library_nodes.set(2u);
+  res = nav::validate_catalog(bad_lib);
+  test_expect(!res && res.error() == nav::map_load_error::invalid_topology);
+
+  nav::campus_catalog self_loop{};
+  self_loop.place_stops.push(0u);
+  self_loop.roads.push(make_road(0u, 0u, 1000u, nav::road_class::main_avenue));
+  res = nav::validate_catalog(self_loop);
+  test_expect(!res && res.error() == nav::map_load_error::invalid_topology);
+
+  nav::campus_catalog dup_road{};
+  dup_road.place_stops.push(0u);
+  dup_road.place_stops.push(0u);
+  dup_road.roads.push(make_road(0u, 1u, 1000u, nav::road_class::main_avenue));
+  dup_road.roads.push(make_road(1u, 0u, 2000u, nav::road_class::minor_path));
+  res = nav::validate_catalog(dup_road);
+  test_expect(!res && res.error() == nav::map_load_error::invalid_topology);
+
+  nav::campus_catalog bad_enum{};
+  bad_enum.place_stops.push(0u);
+  bad_enum.place_stops.push(0u);
+  bad_enum.roads.push(make_road(0u, 1u, 1000u, static_cast<nav::road_class>(99u)));
+  res = nav::validate_catalog(bad_enum);
+  test_expect(!res && res.error() == nav::map_load_error::invalid_topology);
+
+  nav::campus_catalog over_degree{};
+  for (uint32_t i = 0u; i <= nav::max_place_degree + 1u; ++i) {
+    over_degree.place_stops.push(0u);
+  }
+  for (uint32_t i = 1u; i <= nav::max_place_degree + 1u; ++i) {
+    over_degree.roads.push(make_road(0u, i, 1000u, nav::road_class::main_avenue));
+  }
+  res = nav::validate_catalog(over_degree);
+  test_expect(!res && res.error() == nav::map_load_error::invalid_topology);
 }
 
 void test_route_cost_algebra() {
   const auto unreach = nav::route_cost::unreachable();
   const auto zero = nav::route_cost::zero();
-  const nav::route_cost a{0u, {100u}};
-  const nav::route_cost b{0u, {200u}};
-  const nav::route_cost c_lib{1u, {50u}};
+  const nav::route_cost a{0u, 100u};
+  const nav::route_cost b{0u, 200u};
+  const nav::route_cost c_lib{1u, 50u};
 
   test_expect(!(unreach < unreach));
   test_expect(!(unreach < zero));
@@ -84,124 +133,133 @@ void test_route_cost_algebra() {
   const auto sum = a + c_lib;
   test_expect(!sum.is_unreachable());
   test_expect(sum.library_visits == 1u);
-  test_expect(sum.weight.value == 150u);
+  test_expect(sum.weight == 150u);
   test_expect((a + unreach).is_unreachable());
 }
 
 void test_edge_policy_rules() {
+  const auto cat = make_synthetic_catalog();
   const nav::place_bitset empty[nav::max_places]{};
-  const auto &stair_road = test_catalog.roads[144u];
-  const nav::directed_edge edge = {stair_road.from, stair_road.to};
+  const auto &stair_road = cat.roads[4u];
+  const nav::directed_edge stair_edge = {stair_road.from, stair_road.to};
 
-  const auto walk_ok = nav::evaluate_edge(stair_road, edge, test_catalog.library_id,
+  const auto walk_ok = nav::evaluate_edge(stair_road, stair_edge, cat.library_nodes,
                                           {nav::travel_mode::walk, nav::route_preference::shortest_distance}, empty);
-  test_expect(walk_ok.is_some());
-  test_expect(walk_ok.value().travel_time.value == 114u + 90u);
+  test_expect(walk_ok.has_value());
+  test_expect(walk_ok->travel_time == 114u + 90u);
 
-  test_expect(nav::evaluate_edge(stair_road, edge, test_catalog.library_id,
-                                 {nav::travel_mode::walk, nav::route_preference::accessible_smooth}, empty)
-                  .is_none());
-  test_expect(nav::evaluate_edge(stair_road, edge, test_catalog.library_id,
-                                 {nav::travel_mode::bike, nav::route_preference::shortest_distance}, empty)
-                  .is_none());
+  test_expect(!nav::evaluate_edge(stair_road, stair_edge, cat.library_nodes,
+                                  {nav::travel_mode::walk, nav::route_preference::accessible_smooth}, empty)
+                   .has_value());
+  test_expect(!nav::evaluate_edge(stair_road, stair_edge, cat.library_nodes,
+                                  {nav::travel_mode::bike, nav::route_preference::shortest_distance}, empty)
+                   .has_value());
+
+  // 步行从馆外进图书馆减权 2500；馆内广场之间不再叠加减权；骑行进图书馆记 library_visits = 1。
+  const auto &lib_road = cat.roads[1u];
+  const nav::directed_edge into_lib = {lib_road.from, lib_road.to};
+  const auto walk_lib = nav::evaluate_edge(lib_road, into_lib, cat.library_nodes,
+                                           {nav::travel_mode::walk, nav::route_preference::shortest_distance}, empty);
+  test_expect(walk_lib.has_value() && walk_lib->cost.weight == 7500u);
+
+  const auto &inner_lib_road = cat.roads[10u];
+  const nav::directed_edge inner_lib = {inner_lib_road.from, inner_lib_road.to};
+  const auto walk_inner = nav::evaluate_edge(inner_lib_road, inner_lib, cat.library_nodes,
+                                             {nav::travel_mode::walk, nav::route_preference::shortest_distance}, empty);
+  test_expect(walk_inner.has_value() && walk_inner->cost.weight == 10000u);
+
+  const auto bike_lib = nav::evaluate_edge(lib_road, into_lib, cat.library_nodes,
+                                           {nav::travel_mode::bike, nav::route_preference::shortest_distance}, empty);
+  test_expect(bike_lib.has_value() && bike_lib->cost.library_visits == 1u);
 
   nav::place_bitset closed[nav::max_places]{};
-  closed[edge.from.value].set(edge.to.value);
-  test_expect(nav::evaluate_edge(stair_road, edge, test_catalog.library_id,
-                                 {nav::travel_mode::walk, nav::route_preference::shortest_distance}, closed)
-                  .is_none());
+  closed[stair_edge.from].set(stair_edge.to);
+  test_expect(!nav::evaluate_edge(stair_road, stair_edge, cat.library_nodes,
+                                  {nav::travel_mode::walk, nav::route_preference::shortest_distance}, closed)
+                   .has_value());
 }
 
-void test_all_pairs_connectivity() {
-  constexpr nav::travel_mode modes[2] = {nav::travel_mode::walk, nav::travel_mode::bike};
-  constexpr nav::route_preference prefs[2] = {nav::route_preference::shortest_distance,
-                                              nav::route_preference::accessible_smooth};
+void test_routing_waypoints_closures_and_errors() {
+  const auto cat = make_synthetic_catalog();
 
-  constexpr uint32_t poi_count = 49u;
-  for (auto mode : modes) {
-    for (auto pref : prefs) {
-      for (uint32_t s = 0u; s < poi_count; ++s) {
-        for (uint32_t e = 0u; e < poi_count; ++e) {
-          const auto outcome = nav::plan_route(test_catalog, make_basic_request(s, e, mode, pref));
-          test_expect(outcome.is_ok());
+  // 起点等于终点：0 段路，0 距离。
+  const auto same = nav::plan_route(cat, make_basic_request(0u, 0u, nav::travel_mode::walk,
+                                                            nav::route_preference::shortest_distance));
+  test_expect(same.has_value() && same->segments.count == 0u && same->totals.total_distance == 0u);
 
-          const auto &route = outcome.value();
-          if (s == e) {
-            test_expect(route.segments.count == 0u && route.totals.total_distance.value == 0u);
-            continue;
-          }
-          test_expect(route.segments.count > 0u);
-          test_expect(route.segments[0].from.value == s);
-          test_expect(route.segments[route.segments.count - 1u].to.value == e);
+  // 步行最短走台阶捷径 0 -> 3；无台阶偏好避开台阶。
+  const auto walk_short = nav::plan_route(cat, make_basic_request(0u, 3u, nav::travel_mode::walk,
+                                                                  nav::route_preference::shortest_distance));
+  test_expect(walk_short.has_value() && walk_short->segments.count == 1u);
+  const auto walk_smooth = nav::plan_route(cat, make_basic_request(0u, 3u, nav::travel_mode::walk,
+                                                                   nav::route_preference::accessible_smooth));
+  test_expect(walk_smooth.has_value() && walk_smooth->segments.count > 1u);
 
-          uint32_t dist_sum = 0u;
-          uint32_t sec_sum = 0u;
-          for (uint32_t k = 0u; k < route.segments.count; ++k) {
-            dist_sum += route.segments[k].distance.value;
-            sec_sum += route.segments[k].travel_time.value;
-            if (k > 0u) {
-              test_expect(route.segments[k - 1u].to == route.segments[k].from);
-            }
-          }
-          test_expect(dist_sum == route.totals.total_distance.value);
-          test_expect(sec_sum == route.totals.travel_time.value);
-        }
-      }
-      for (uint32_t node = poi_count; node < test_catalog.place_stops.count; ++node) {
-        test_expect(nav::plan_route(test_catalog, make_basic_request(0u, node, mode, pref)).is_ok());
-      }
-    }
-  }
-}
+  // 骑行从 1 -> 3 宁可走 260m 大路也不穿 200m 的图书馆（2 号点）。
+  const auto bike_detour = nav::plan_route(cat, make_basic_request(1u, 3u, nav::travel_mode::bike,
+                                                                   nav::route_preference::shortest_distance));
+  test_expect(bike_detour.has_value() && bike_detour->segments.count == 1u);
+  test_expect(bike_detour->totals.total_distance == 26000u);
 
-void test_waypoints_closures_and_errors() {
-  auto five = make_basic_request(0u, 3u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
-  constexpr uint32_t stops[5] = {19u, 31u, 42u, 49u, 103u};
+  // 5 个途经点乱序输入，自动最优排成 1 -> 3 -> 4 -> 5 -> 6，且停留时间累加正确。
+  auto five = make_basic_request(0u, 7u, nav::travel_mode::bike, nav::route_preference::shortest_distance);
+  constexpr uint32_t stops[5] = {6u, 3u, 5u, 1u, 4u};
   for (uint32_t id : stops) {
-    five.waypoints.push({id});
+    five.waypoints.push(id);
   }
   five.order = nav::waypoint_order::optimal;
-  const auto five_out = nav::plan_route(test_catalog, five);
-  test_expect(five_out.is_ok());
-  test_expect(five_out.value().totals.waypoint_stop_time.value == 90u);
-  test_expect(five_out.value().ordered_waypoints.count == 5u);
+  const auto five_out = nav::plan_route(cat, five);
+  test_expect(five_out.has_value());
+  test_expect(five_out->totals.waypoint_stop_time == 100u);
+  test_expect(five_out->ordered_waypoints.count == 5u);
+  test_expect(five_out->ordered_waypoints[0] == 1u);
+  test_expect(five_out->ordered_waypoints[4] == 6u);
 
   // 覆盖 >= 96 的节点 ID，验证 128 位封路位图的最高 32 位词。
   auto one_way = make_basic_request(125u, 126u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
   one_way.blocked[125u].set(126u);
-  test_expect(nav::plan_route(test_catalog, one_way).value().segments.count > 1u);
-  one_way.start = {126u};
-  one_way.end = {125u};
-  test_expect(nav::plan_route(test_catalog, one_way).value().segments.count == 1u);
+  const auto one_way_fwd = nav::plan_route(cat, one_way);
+  test_expect(one_way_fwd.has_value() && one_way_fwd->segments.count == 2u);
+  one_way.start = 126u;
+  one_way.end = 125u;
+  const auto one_way_rev = nav::plan_route(cat, one_way);
+  test_expect(one_way_rev.has_value() && one_way_rev->segments.count == 1u);
 
-  auto isolated = make_basic_request(0u, 45u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
-  isolated.blocked[0u].set(55u);
-  const auto iso_out = nav::plan_route(test_catalog, isolated);
-  test_expect(!iso_out.is_ok() && iso_out.error() == nav::plan_failure::unreachable);
+  // 孤立节点不可达。
+  const auto iso = nav::plan_route(cat, make_basic_request(0u, 125u, nav::travel_mode::walk,
+                                                           nav::route_preference::shortest_distance));
+  test_expect(!iso && iso.error() == nav::plan_failure::unreachable);
 
-  auto bad = make_basic_request(0u, 45u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
+  // 请求参数校验错误。
+  auto bad = make_basic_request(0u, 7u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
   bad.waypoints.count = 6u;
-  test_expect(nav::plan_route(test_catalog, bad).error() == nav::plan_failure::too_many_waypoints);
+  test_expect(nav::plan_route(cat, bad).error() == nav::plan_failure::too_many_waypoints);
   bad.waypoints.clear();
-  bad.waypoints.push({0u});
-  test_expect(nav::plan_route(test_catalog, bad).error() == nav::plan_failure::waypoint_matches_endpoint);
+  bad.waypoints.push(0u);
+  test_expect(nav::plan_route(cat, bad).error() == nav::plan_failure::waypoint_matches_endpoint);
   bad.waypoints.clear();
-  bad.waypoints.push({120u});
-  bad.waypoints.push({120u});
-  test_expect(nav::plan_route(test_catalog, bad).error() == nav::plan_failure::duplicate_waypoint);
+  bad.waypoints.push(4u);
+  bad.waypoints.push(4u);
+  test_expect(nav::plan_route(cat, bad).error() == nav::plan_failure::duplicate_waypoint);
 }
 
 void test_wasm_abi_roundtrip() {
   test_expect(nav_wasm_init() == nav::wasm_abi_version);
-  test_expect(campus_json_len <= nav_wasm_map_buffer_cap());
-  memcpy(nav_wasm_map_buffer_ptr(), campus_json_bytes, campus_json_len);
-  const auto *loaded = nav_wasm_load_map(static_cast<uint32_t>(campus_json_len));
+
+  // 非法目录应报错并清空生效目录。
+  *nav_wasm_catalog_ptr() = {};
+  const auto *bad_load = nav_wasm_load_map();
+  test_expect(!bad_load->is_ok() && bad_load->error() == nav::map_load_error::invalid_topology);
+
+  // 直接写入纯结构体并加载。
+  *nav_wasm_catalog_ptr() = make_synthetic_catalog();
+  const auto *loaded = nav_wasm_load_map();
   test_expect(loaded->is_ok());
-  test_expect(loaded->value().place_count == 127u);
-  test_expect(loaded->value().road_count == 186u);
+  test_expect(loaded->value().place_count == nav::max_places);
+  test_expect(loaded->value().road_count == 14u);
 
   *nav_wasm_plan_request_ptr() =
-      make_basic_request(0u, 49u, nav::travel_mode::bike, nav::route_preference::shortest_distance);
+      make_basic_request(0u, 7u, nav::travel_mode::bike, nav::route_preference::shortest_distance);
   const auto *res = nav_wasm_plan_execute();
   test_expect(res->is_ok() && res->value().segments.count > 0u);
 }
@@ -209,12 +267,10 @@ void test_wasm_abi_roundtrip() {
 } // namespace
 
 int main() {
-  test_run(load_campus_json_fixture);
-  test_run(test_json_parser_validation);
+  test_run(test_catalog_validation);
   test_run(test_route_cost_algebra);
   test_run(test_edge_policy_rules);
-  test_run(test_all_pairs_connectivity);
-  test_run(test_waypoints_closures_and_errors);
+  test_run(test_routing_waypoints_closures_and_errors);
   test_run(test_wasm_abi_roundtrip);
   printf("all %u assertions passed.\n", test_assertion_count);
   return EXIT_SUCCESS;

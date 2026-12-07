@@ -8,7 +8,7 @@
   "configurePresets": [
     {
       "name": "native-debug",
-      "displayName": "Native C++20 without STL (Debug + Tests)",
+      "displayName": "Native C++23 (Debug + Tests)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/native-debug",
       "cacheVariables": {
@@ -19,7 +19,7 @@
     },
     {
       "name": "native-release",
-      "displayName": "Native C++20 without STL (Release + Tests)",
+      "displayName": "Native C++23 (Release + Tests)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/native-release",
       "cacheVariables": {
@@ -30,7 +30,7 @@
     },
     {
       "name": "wasm32-release",
-      "displayName": "WebAssembly (wasm32 Freestanding C++20)",
+      "displayName": "WebAssembly (wasm32-wasip1 Freestanding C++23)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/wasm32-release",
       "toolchainFile": "${sourceDir}/cmake/toolchains/wasm32-clang.cmake",

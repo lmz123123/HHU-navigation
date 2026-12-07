@@ -1,5 +1,7 @@
 #include "nav/dijkstra.hpp"
 
+#include <optional>
+
 /*
  * Dijkstra
  *
@@ -39,23 +41,23 @@ shortest_path_tree dijkstra_solve(const graph &network, place_id origin) noexcep
   bool visited[max_places]{};
 
   // 节点最多 128 个，直接扫一遍找 frontier 里最小的 u，不需要堆。
-  auto next_in_frontier = [&]() noexcept {
-    auto best = option<uint32_t>::none();
+  auto next_in_frontier = [&]() noexcept -> std::optional<uint32_t> {
+    std::optional<uint32_t> best;
     for (uint32_t id = 0u; id < network.place_count; ++id) {
       if (visited[id] || tree.cost_to[id].is_unreachable())
         continue;
-      if (!best || tree.cost_to[id] < tree.cost_to[best.value()])
-        best = option<uint32_t>::make_some(id);
+      if (!best || tree.cost_to[id] < tree.cost_to[*best])
+        best = id;
     }
     return best;
   };
 
   while (const auto next = next_in_frontier()) {
-    const uint32_t u = next.value();
+    const uint32_t u = *next;
     visited[u] = true;
     for (const auto &arc : network.outgoing[u]) {
       const route_cost candidate = tree.cost_to[u] + arc.cost;
-      const uint32_t z = arc.segment.to.value;
+      const place_id z = arc.segment.to;
       if (candidate < tree.cost_to[z]) {
         tree.cost_to[z] = candidate;
         tree.incoming[z] = arc.segment;
