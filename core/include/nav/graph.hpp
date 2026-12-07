@@ -5,17 +5,20 @@
 
 #include <optional>
 
-namespace nav {
+namespace nav
+{
 
 /// 图里的有向边。建图时已经过滤掉禁行边，放进来的边都能走。
-struct graph_arc {
-  route_segment segment;
-  route_cost cost;
+struct graph_arc
+{
+    route_segment segment;
+    route_cost cost;
 };
 
-struct graph {
-  uint32_t place_count;
-  fixed_vec<graph_arc, max_place_degree> outgoing[max_places];
+struct graph
+{
+    uint32_t place_count;
+    fixed_vec<graph_arc, max_place_degree> outgoing[max_places];
 };
 
 std::optional<edge_metrics> evaluate_edge(const road_info &road, directed_edge edge, const place_bitset &library_nodes,

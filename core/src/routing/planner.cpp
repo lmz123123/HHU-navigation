@@ -4,8 +4,10 @@
 
 #include <algorithm>
 
-namespace nav {
-namespace {
+namespace nav
+{
+namespace
+{
 
 /// 检查规划请求里的地点 id，策略枚举和途经点是否合法。
 ///
@@ -15,32 +17,39 @@ namespace {
 ///
 /// # Returns
 /// 合法返回 `std::nullopt`，否则返回对应的错误码。
-std::optional<plan_failure> validate_request(uint32_t place_count, const plan_request &req) noexcept {
-  if (req.start >= place_count || req.end >= place_count ||
-      static_cast<uint32_t>(req.policy.mode) > static_cast<uint32_t>(travel_mode::bike) ||
-      static_cast<uint32_t>(req.policy.preference) > static_cast<uint32_t>(route_preference::accessible_smooth) ||
-      static_cast<uint32_t>(req.order) > static_cast<uint32_t>(waypoint_order::optimal)) {
-    return plan_failure::invalid_input;
-  }
-  if (req.waypoints.count > max_waypoints) {
-    return plan_failure::too_many_waypoints;
-  }
+std::optional<plan_failure> validate_request(uint32_t place_count, const plan_request &req) noexcept
+{
+    if (req.start >= place_count || req.end >= place_count ||
+        static_cast<uint32_t>(req.policy.mode) > static_cast<uint32_t>(travel_mode::bike) ||
+        static_cast<uint32_t>(req.policy.preference) > static_cast<uint32_t>(route_preference::accessible_smooth) ||
+        static_cast<uint32_t>(req.order) > static_cast<uint32_t>(waypoint_order::optimal))
+    {
+        return plan_failure::invalid_input;
+    }
+    if (req.waypoints.count > max_waypoints)
+    {
+        return plan_failure::too_many_waypoints;
+    }
 
-  // seen 的第 id 位记录该途经点是否出现过，顺便一起检查越界和与起终点重合。
-  place_bitset seen{};
-  for (place_id stop : req.waypoints) {
-    if (stop >= place_count) {
-      return plan_failure::invalid_input;
+    // seen 的第 id 位记录该途经点是否出现过，顺便一起检查越界和与起终点重合。
+    place_bitset seen{};
+    for (place_id stop : req.waypoints)
+    {
+        if (stop >= place_count)
+        {
+            return plan_failure::invalid_input;
+        }
+        if (stop == req.start || stop == req.end)
+        {
+            return plan_failure::waypoint_matches_endpoint;
+        }
+        if (seen.test(stop))
+        {
+            return plan_failure::duplicate_waypoint;
+        }
+        seen.set(stop);
     }
-    if (stop == req.start || stop == req.end) {
-      return plan_failure::waypoint_matches_endpoint;
-    }
-    if (seen.test(stop)) {
-      return plan_failure::duplicate_waypoint;
-    }
-    seen.set(stop);
-  }
-  return std::nullopt;
+    return std::nullopt;
 }
 
 /// 从最短路树回溯出这一段的路线，追加进 `route` 并累加距离和耗时。
@@ -52,25 +61,28 @@ std::optional<plan_failure> validate_request(uint32_t place_count, const plan_re
 ///
 /// # Returns
 /// 可达返回 `true`，不可达返回 `false`。
-bool append_leg(const shortest_path_tree &tree, place_id destination, planned_route &route) noexcept {
-  if (tree.cost_to[destination].is_unreachable())
-    return false;
+bool append_leg(const shortest_path_tree &tree, place_id destination, planned_route &route) noexcept
+{
+    if (tree.cost_to[destination].is_unreachable())
+        return false;
 
-  // 从终点沿 incoming 倒推回起点，再翻转成正向路段。
-  fixed_vec<route_segment, max_path_edges_per_leg> leg{};
-  for (place_id at = destination; at != tree.origin;) {
-    const route_segment seg = tree.incoming[at];
-    leg.push(seg);
-    at = seg.from;
-  }
-  std::reverse(leg.begin(), leg.end());
+    // 从终点沿 incoming 倒推回起点，再翻转成正向路段。
+    fixed_vec<route_segment, max_path_edges_per_leg> leg{};
+    for (place_id at = destination; at != tree.origin;)
+    {
+        const route_segment seg = tree.incoming[at];
+        leg.push(seg);
+        at = seg.from;
+    }
+    std::reverse(leg.begin(), leg.end());
 
-  for (const route_segment &seg : leg) {
-    route.segments.push(seg);
-    route.totals.total_distance += seg.distance;
-    route.totals.travel_time += seg.travel_time;
-  }
-  return true;
+    for (const route_segment &seg : leg)
+    {
+        route.segments.push(seg);
+        route.totals.total_distance += seg.distance;
+        route.totals.travel_time += seg.travel_time;
+    }
+    return true;
 }
 
 } // namespace
@@ -83,48 +95,56 @@ bool append_leg(const shortest_path_tree &tree, place_id destination, planned_ro
 ///
 /// # Returns
 /// 成功返回规划好的路线，失败返回错误原因。
-plan_outcome plan_route(const campus_catalog &catalog, const plan_request &request) noexcept {
-  if (const auto err = validate_request(catalog.place_stops.count, request)) {
-    return std::unexpected(*err);
-  }
-
-  // 先对起点和每个途经点各跑一次 Dijkstra（最多 6 棵树），后面排序和拼路线都直接查表。
-  const graph network = build_graph(catalog, request.policy, request.blocked);
-  shortest_path_tree key_trees[max_legs];
-  key_trees[0] = dijkstra_solve(network, request.start);
-  for (uint32_t i = 0u; i < request.waypoints.count; ++i) {
-    key_trees[1u + i] = dijkstra_solve(network, request.waypoints[i]);
-  }
-
-  // 默认按输入顺序走。如果选了“自动最优”且途经点不止 1 个，就重新排序。
-  auto active = ordered_waypoints::in_input_order(request.waypoints);
-  if (request.order == waypoint_order::optimal && request.waypoints.count > 1u) {
-    const auto ordered = optimize_waypoint_order(key_trees, request.waypoints, request.end);
-    if (!ordered) {
-      return std::unexpected(plan_failure::unreachable);
+plan_outcome plan_route(const campus_catalog &catalog, const plan_request &request) noexcept
+{
+    if (const auto err = validate_request(catalog.place_stops.count, request))
+    {
+        return std::unexpected(*err);
     }
-    active = *ordered;
-  }
 
-  planned_route route{};
-  route.ordered_waypoints = active.places;
-
-  // 一段段拼出完整路线，顺便把每个途经点的停留时间（比如食堂吃饭）加进去。
-  uint32_t current_tree_slot = 0u;
-  for (uint32_t leg = 0u; leg <= active.places.count; ++leg) {
-    const bool is_waypoint_leg = leg < active.places.count;
-    const place_id target = is_waypoint_leg ? active.places[leg] : request.end;
-
-    if (!append_leg(key_trees[current_tree_slot], target, route)) {
-      return std::unexpected(plan_failure::unreachable);
+    // 先对起点和每个途经点各跑一次 Dijkstra（最多 6 棵树），后面排序和拼路线都直接查表。
+    const graph network = build_graph(catalog, request.policy, request.blocked);
+    shortest_path_tree key_trees[max_legs];
+    key_trees[0] = dijkstra_solve(network, request.start);
+    for (uint32_t i = 0u; i < request.waypoints.count; ++i)
+    {
+        key_trees[1u + i] = dijkstra_solve(network, request.waypoints[i]);
     }
-    if (is_waypoint_leg) {
-      route.totals.waypoint_stop_time += catalog.place_stops[target];
-      current_tree_slot = active.tree_slots[leg];
-    }
-  }
 
-  return route;
+    // 默认按输入顺序走。如果选了“自动最优”且途经点不止 1 个，就重新排序。
+    auto active = ordered_waypoints::in_input_order(request.waypoints);
+    if (request.order == waypoint_order::optimal && request.waypoints.count > 1u)
+    {
+        const auto ordered = optimize_waypoint_order(key_trees, request.waypoints, request.end);
+        if (!ordered)
+        {
+            return std::unexpected(plan_failure::unreachable);
+        }
+        active = *ordered;
+    }
+
+    planned_route route{};
+    route.ordered_waypoints = active.places;
+
+    // 一段段拼出完整路线，顺便把每个途经点的停留时间（比如食堂吃饭）加进去。
+    uint32_t current_tree_slot = 0u;
+    for (uint32_t leg = 0u; leg <= active.places.count; ++leg)
+    {
+        const bool is_waypoint_leg = leg < active.places.count;
+        const place_id target = is_waypoint_leg ? active.places[leg] : request.end;
+
+        if (!append_leg(key_trees[current_tree_slot], target, route))
+        {
+            return std::unexpected(plan_failure::unreachable);
+        }
+        if (is_waypoint_leg)
+        {
+            route.totals.waypoint_stop_time += catalog.place_stops[target];
+            current_tree_slot = active.tree_slots[leg];
+        }
+    }
+
+    return route;
 }
 
 } // namespace nav

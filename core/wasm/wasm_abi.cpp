@@ -24,52 +24,66 @@ static_assert(offsetof(nav::plan_request, blocked) == (6u + nav::max_waypoints) 
 static_assert(offsetof(nav::wasm_plan_result, payload) == sizeof(uint32_t));
 static_assert(offsetof(nav::planned_route, segments) == (4u + nav::max_waypoints) * sizeof(uint32_t));
 
-namespace {
+namespace
+{
 
-struct {
-  nav::campus_catalog catalog_input;
-  nav::campus_catalog catalog;
-  nav::wasm_map_load_result load_outcome;
-  nav::plan_request plan_request;
-  nav::wasm_plan_result plan_outcome;
+struct
+{
+    nav::campus_catalog catalog_input;
+    nav::campus_catalog catalog;
+    nav::wasm_map_load_result load_outcome;
+    nav::plan_request plan_request;
+    nav::wasm_plan_result plan_outcome;
 } wasm_arena;
 
 } // namespace
 
-extern "C" {
+extern "C"
+{
 
-nav_wasm_export("nav_wasm_init") uint32_t nav_wasm_init(void) { return nav::wasm_abi_version; }
+    nav_wasm_export("nav_wasm_init") uint32_t nav_wasm_init(void)
+    {
+        return nav::wasm_abi_version;
+    }
 
-nav_wasm_export("nav_wasm_catalog_ptr") nav::campus_catalog *nav_wasm_catalog_ptr(void) {
-  return &wasm_arena.catalog_input;
-}
+    nav_wasm_export("nav_wasm_catalog_ptr") nav::campus_catalog *nav_wasm_catalog_ptr(void)
+    {
+        return &wasm_arena.catalog_input;
+    }
 
-/// 校验静态输入槽里的校园路网结构体；合法时提交到生效目录，不合法时清空生效目录。
-///
-/// # Returns
-/// 指向静态结果槽 `wasm_map_load_result` 的指针。
-nav_wasm_export("nav_wasm_load_map") const nav::wasm_map_load_result *nav_wasm_load_map(void) {
-  const auto outcome = nav::validate_catalog(wasm_arena.catalog_input);
-  wasm_arena.load_outcome = nav::wasm_map_load_result::from_expected(outcome);
-  if (outcome.has_value()) {
-    wasm_arena.catalog = wasm_arena.catalog_input;
-  } else {
-    wasm_arena.catalog = {};
-  }
-  return &wasm_arena.load_outcome;
-}
+    /// 校验静态输入槽里的校园路网结构体；合法时提交到生效目录，不合法时清空生效目录。
+    ///
+    /// # Returns
+    /// 指向静态结果槽 `wasm_map_load_result` 的指针。
+    nav_wasm_export("nav_wasm_load_map") const nav::wasm_map_load_result *nav_wasm_load_map(void)
+    {
+        const auto outcome = nav::validate_catalog(wasm_arena.catalog_input);
+        wasm_arena.load_outcome = nav::wasm_map_load_result::from_expected(outcome);
+        if (outcome.has_value())
+        {
+            wasm_arena.catalog = wasm_arena.catalog_input;
+        }
+        else
+        {
+            wasm_arena.catalog = {};
+        }
+        return &wasm_arena.load_outcome;
+    }
 
-nav_wasm_export("nav_wasm_plan_request_ptr") nav::plan_request *nav_wasm_plan_request_ptr(void) {
-  return &wasm_arena.plan_request;
-}
+    nav_wasm_export("nav_wasm_plan_request_ptr") nav::plan_request *nav_wasm_plan_request_ptr(void)
+    {
+        return &wasm_arena.plan_request;
+    }
 
-/// 按静态请求槽里的参数执行一次路线规划，结果写进静态结果槽。
-///
-/// # Returns
-/// 指向静态结果槽 `wasm_plan_result` 的指针。
-nav_wasm_export("nav_wasm_plan_execute") const nav::wasm_plan_result *nav_wasm_plan_execute(void) {
-  wasm_arena.plan_outcome = nav::wasm_plan_result::from_expected(nav::plan_route(wasm_arena.catalog, wasm_arena.plan_request));
-  return &wasm_arena.plan_outcome;
-}
+    /// 按静态请求槽里的参数执行一次路线规划，结果写进静态结果槽。
+    ///
+    /// # Returns
+    /// 指向静态结果槽 `wasm_plan_result` 的指针。
+    nav_wasm_export("nav_wasm_plan_execute") const nav::wasm_plan_result *nav_wasm_plan_execute(void)
+    {
+        wasm_arena.plan_outcome =
+            nav::wasm_plan_result::from_expected(nav::plan_route(wasm_arena.catalog, wasm_arena.plan_request));
+        return &wasm_arena.plan_outcome;
+    }
 
 } // extern "C"
