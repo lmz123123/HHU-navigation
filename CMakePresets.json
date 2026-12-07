@@ -30,7 +30,7 @@
     },
     {
       "name": "wasm32-release",
-      "displayName": "WebAssembly (wasm32-wasip1 Freestanding C++23)",
+      "displayName": "WebAssembly (Bare wasm32 Freestanding C++23, Zero Sysroot)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/wasm32-release",
       "toolchainFile": "${sourceDir}/cmake/toolchains/wasm32-clang.cmake",

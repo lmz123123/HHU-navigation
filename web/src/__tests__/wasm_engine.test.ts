@@ -309,12 +309,31 @@ describe("wasm navigation engine integration", () => {
     );
     await expect(create_navigation_engine_from_bytes(wasm_bytes, bad_topology)).rejects.toThrow("invalid_topology");
 
-    const too_many_places = new TextEncoder().encode(
-      JSON.stringify({
-        places: Array.from({ length: 129 }, (_, i) => ({ name: `P${i}`, anchor: [0, 0] })),
-        roads: [],
-      }),
+    // 动态容量：超过旧 128 节点与 8 度限制的 200 节点星形图应正常加载与规划
+    const large_places = Array.from({ length: 200 }, (_, i) => ({ name: `P${i}`, anchor: [0, 0] }));
+    const large_roads = Array.from({ length: 199 }, (_, i) => ({
+      from: i < 12 ? 0 : i,
+      to: i + 1,
+      distance_cm: 1000,
+      main: true,
+      points: [[0, 0], [1, 1]],
+    }));
+    const large_engine = await create_navigation_engine_from_bytes(
+      wasm_bytes,
+      new TextEncoder().encode(JSON.stringify({ places: large_places, roads: large_roads })),
     );
-    await expect(create_navigation_engine_from_bytes(wasm_bytes, too_many_places)).rejects.toThrow("capacity_exceeded");
+    const large_route = large_engine.plan_route({
+      start: pid(1),
+      end: pid(199),
+      waypoints: [],
+      travel_mode: "bike",
+      preference: "shortest_distance",
+      waypoint_order: "fixed",
+      closures: [],
+    });
+    expect(large_route.tag).toBe("ok");
+    if (large_route.tag === "ok") {
+      expect(large_route.value.segments.length).toBeGreaterThan(180);
+    }
   });
 });

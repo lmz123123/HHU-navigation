@@ -2,43 +2,73 @@
 #define nav_planner_hpp
 
 #include "nav/campus_catalog.hpp"
-
-#include <expected>
+#include "nav/waypoint_order.hpp"
 
 namespace nav
 {
 
-/// 路线规划请求（不含指针，直接放进 WASM 线性内存供前端填写）。
-/// `blocked[u]` 的第 `v` 位为 1 表示有向边 `u -> v` 临时封路。
+/// 路线规划请求。`waypoints` 与 `closures` 直接使用单向链表，析构时自动释放。
 struct plan_request
 {
-    place_id start;
-    place_id end;
-    routing_policy policy;
-    waypoint_order order;
-    waypoint_list waypoints;
-    place_bitset blocked[max_places];
+    place_id start = 0u;
+    place_id end = 0u;
+    routing_policy policy{};
+    bool optimize_order = false;
+    list<place_id> waypoints{};
+    list<directed_edge> closures{};
+
+    plan_request() noexcept = default;
+
+    ~plan_request() noexcept
+    {
+        reset();
+    }
+
+    plan_request(const plan_request &) = delete;
+    plan_request &operator=(const plan_request &) = delete;
+
+    void reset() noexcept
+    {
+        list_free(&waypoints);
+        list_free(&closures);
+    }
 };
 
 struct planned_route
 {
-    route_totals totals;
-    waypoint_list ordered_waypoints;
-    fixed_vec<route_segment, max_route_segments> segments;
+    route_totals totals{};
+    ordered_waypoints waypoints{};
+    list<route_segment> segments{};
+
+    planned_route() noexcept = default;
+
+    ~planned_route() noexcept
+    {
+        reset();
+    }
+
+    planned_route(const planned_route &) = delete;
+    planned_route &operator=(const planned_route &) = delete;
+
+    void reset() noexcept
+    {
+        totals = {};
+        waypoints = {};
+        list_free(&segments);
+    }
 };
 
-enum class plan_failure : uint32_t
+enum class plan_outcome : uint32_t
 {
-    unreachable = 0u,
-    invalid_input = 1u,
-    too_many_waypoints = 2u,
-    duplicate_waypoint = 3u,
-    waypoint_matches_endpoint = 4u
+    ok = 0u,
+    unreachable = 1u,
+    invalid_input = 2u,
+    too_many_waypoints = 3u,
+    duplicate_waypoint = 4u,
+    waypoint_matches_endpoint = 5u
 };
 
-using plan_outcome = std::expected<planned_route, plan_failure>;
-
-plan_outcome plan_route(const campus_catalog &catalog, const plan_request &request) noexcept;
+plan_outcome plan_route(const campus_catalog &catalog, const plan_request &request, planned_route &out) noexcept;
 
 } // namespace nav
 

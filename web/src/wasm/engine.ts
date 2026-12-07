@@ -24,10 +24,9 @@ import {
 type nav_wasm_exports = {
   readonly memory: WebAssembly.Memory;
   readonly nav_wasm_init: () => number;
-  readonly nav_wasm_catalog_ptr: () => number;
-  readonly nav_wasm_load_map: () => number;
-  readonly nav_wasm_plan_request_ptr: () => number;
-  readonly nav_wasm_plan_execute: () => number;
+  readonly nav_wasm_input_buf: (word_count: number) => number;
+  readonly nav_wasm_load_map: (word_count: number) => number;
+  readonly nav_wasm_plan_execute: (word_count: number) => number;
 };
 
 type raw_campus_json = {
@@ -179,11 +178,10 @@ export async function create_navigation_engine_from_bytes(wasm_bytes: BufferSour
   const { instance } = await WebAssembly.instantiate(wasm_bytes, {});
   const ex = instance.exports as unknown as nav_wasm_exports;
   if (ex.nav_wasm_init() !== expected_wasm_abi_version) throw new Error("WASM ABI 版本不匹配");
-  encode_campus_catalog(ex.memory, ex.nav_wasm_catalog_ptr(), wasm_catalog);
-  const loaded = decode_map_load_result(ex.memory, ex.nav_wasm_load_map());
+  const map_words = encode_campus_catalog(ex.memory, ex.nav_wasm_input_buf, wasm_catalog);
+  const loaded = decode_map_load_result(ex.memory, ex.nav_wasm_load_map(map_words));
   if (loaded.tag === "err") throw new Error(`WASM 校验校园地图失败：${loaded.error}`);
 
-  const req_ptr = ex.nav_wasm_plan_request_ptr();
   return {
     catalog,
     geometry,
@@ -193,8 +191,8 @@ export async function create_navigation_engine_from_bytes(wasm_bytes: BufferSour
     },
     plan_route(request: plan_request) {
       return plan_route_with_areas(catalog, request, (raw_req) => {
-        encode_plan_request(ex.memory, req_ptr, raw_req);
-        return decode_plan_result(ex.memory, ex.nav_wasm_plan_execute());
+        const req_words = encode_plan_request(ex.memory, ex.nav_wasm_input_buf, raw_req);
+        return decode_plan_result(ex.memory, ex.nav_wasm_plan_execute(req_words));
       });
     },
   };

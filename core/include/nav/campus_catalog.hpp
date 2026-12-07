@@ -1,37 +1,51 @@
 #ifndef nav_campus_catalog_hpp
 #define nav_campus_catalog_hpp
 
-#include "nav/types.hpp"
-
-#include <expected>
+#include "nav/list.hpp"
 
 namespace nav
 {
 
-/// 校园路网数据，仅保存导航计算需要的图书馆节点集合、地点停靠时长和道路表。
-/// 标准布局且不含指针，直接放进 WASM 线性内存供前端填写。
+/// 校园路网数据：顶点属性按顶点编号存表，无向道路用单向链表存储。
 struct campus_catalog
 {
-    place_bitset library_nodes;
-    fixed_vec<minutes, max_places> place_stops;
-    fixed_vec<road_info, max_roads> roads;
+    uint32_t place_count = 0u;
+    uint8_t *library_nodes = nullptr;
+    minutes *place_stops = nullptr;
+    list<road_info> roads{};
+
+    campus_catalog() noexcept = default;
+
+    ~campus_catalog() noexcept
+    {
+        reset();
+    }
+
+    campus_catalog(const campus_catalog &) = delete;
+    campus_catalog &operator=(const campus_catalog &) = delete;
+
+    void alloc_places(uint32_t count) noexcept
+    {
+        reset();
+        place_count = count;
+        if (count == 0u)
+        {
+            return;
+        }
+        library_nodes = new uint8_t[count]{};
+        place_stops = new minutes[count]{};
+    }
+
+    void reset() noexcept
+    {
+        delete[] library_nodes;
+        delete[] place_stops;
+        list_free(&roads);
+        place_count = 0u;
+        library_nodes = nullptr;
+        place_stops = nullptr;
+    }
 };
-
-struct map_summary
-{
-    uint32_t place_count;
-    uint32_t road_count;
-};
-
-enum class map_load_error : uint32_t
-{
-    capacity_exceeded = 0u,
-    invalid_topology = 1u
-};
-
-using map_load_outcome = std::expected<map_summary, map_load_error>;
-
-map_load_outcome validate_catalog(const campus_catalog &catalog) noexcept;
 
 } // namespace nav
 

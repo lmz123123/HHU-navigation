@@ -1,64 +1,61 @@
 #include "nav/waypoint_order.hpp"
 
-#include <algorithm>
-#include <utility>
-
 namespace nav
 {
 namespace
 {
 
-/// 把 `[first, last)` 原地推进到下一个字典序排列（手写全排列推进）。
-///
-/// # Arguments
-/// - `first`: 序列起始指针。
-/// - `last`: 序列尾后指针。
-///
-/// # Returns
-/// 还有下一个排列返回 `true`，已经是最后一个返回 `false`。
-constexpr bool next_permutation(uint32_t *first, uint32_t *last) noexcept
+/// 把 `[0, count)` 原地推进到下一个字典序排列（手写全排列推进）。
+bool next_permutation(uint32_t *arr, uint32_t count) noexcept
 {
-    if (last - first < 2)
+    if (count < 2u)
+    {
         return false;
+    }
 
     // 从右往左找第一个比右边小的位置，找不到说明已经是最后一个排列。
-    uint32_t *pivot = last - 2;
-    while (*pivot >= *(pivot + 1))
+    uint32_t pivot = count - 2u;
+    while (arr[pivot] >= arr[pivot + 1u])
     {
-        if (pivot == first)
+        if (pivot == 0u)
+        {
             return false;
+        }
         --pivot;
     }
 
     // 在右边找比它大的最小元素交换，再把后面的部分翻转成递增。
-    uint32_t *successor = last - 1;
-    while (*successor <= *pivot)
+    uint32_t successor = count - 1u;
+    while (arr[successor] <= arr[pivot])
     {
         --successor;
     }
-    std::swap(*pivot, *successor);
-    std::reverse(pivot + 1, last);
+    uint32_t tmp = arr[pivot];
+    arr[pivot] = arr[successor];
+    arr[successor] = tmp;
+
+    uint32_t left = pivot + 1u;
+    uint32_t right = count - 1u;
+    while (left < right)
+    {
+        tmp = arr[left];
+        arr[left] = arr[right];
+        arr[right] = tmp;
+        ++left;
+        --right;
+    }
     return true;
 }
 
 /// 计算按某个顺序走完所有途经点再到终点的总代价。
-///
-/// # Arguments
-/// - `key_trees`: 起点和各途经点的最短路树。
-/// - `waypoints`: 原始途经点列表。
-/// - `permutation`: 当前枚举的下标顺序。
-/// - `destination`: 终点。
-///
-/// # Returns
-/// 整条路线的总代价。
-route_cost evaluate_permutation_cost(const shortest_path_tree *key_trees, const waypoint_list &waypoints,
+route_cost evaluate_permutation_cost(const shortest_path_tree *key_trees, const place_id *waypoints, uint32_t count,
                                      const uint32_t *permutation, place_id destination) noexcept
 {
     // key_trees[0] 是起点树，key_trees[1 + i] 是第 i 个途经点树，按当前顺序把每段代价加起来。
     route_cost total = route_cost::zero();
     uint32_t tree_slot = 0u;
 
-    for (uint32_t i = 0u; i < waypoints.count; ++i)
+    for (uint32_t i = 0u; i < count; ++i)
     {
         const uint32_t wp_slot = permutation[i];
         total = total + key_trees[tree_slot].cost_to[waypoints[wp_slot]];
@@ -69,46 +66,64 @@ route_cost evaluate_permutation_cost(const shortest_path_tree *key_trees, const 
 
 } // namespace
 
-/// 枚举所有途经点顺序（最多 `5! = 120` 种），挑总代价最小的那个（同代价保留先出现的）。
-///
-/// # Arguments
-/// - `key_trees`: `[0]` 为起点树，`[1 + i]` 为第 `i` 个途经点树。
-/// - `waypoints`: 原始途经点列表。
-/// - `destination`: 终点。
-///
-/// # Returns
-/// 可达返回排好序的途经点及对应树槽位，所有顺序都不通返回 `std::nullopt`。
-std::optional<ordered_waypoints> optimize_waypoint_order(const shortest_path_tree *key_trees,
-                                                         const waypoint_list &waypoints, place_id destination) noexcept
+void ordered_waypoints_from_input(const list<place_id> *waypoints, ordered_waypoints *out) noexcept
 {
-    if (waypoints.count == 0u)
+    out->count = 0u;
+    for (const auto *cur = waypoints->head.next; cur != nullptr && out->count < max_waypoints; cur = cur->next)
     {
-        return ordered_waypoints{};
+        out->places[out->count] = cur->value;
+        out->tree_slots[out->count] = out->count + 1u;
+        ++out->count;
+    }
+}
+
+/// 枚举所有途经点顺序（最多 `5! = 120` 种），挑总代价最小的那个（同代价保留先出现的）。
+bool optimize_waypoint_order(const shortest_path_tree *key_trees, const list<place_id> *waypoints, place_id destination,
+                             ordered_waypoints *out) noexcept
+{
+    out->count = 0u;
+    if (waypoints->count == 0u)
+    {
+        return true;
     }
 
+    place_id stops[max_waypoints]{};
     uint32_t perm[max_waypoints]{};
     uint32_t best_perm[max_waypoints]{};
-    for (uint32_t i = 0u; i < waypoints.count; ++i)
+    uint32_t count = 0u;
+    for (const auto *cur = waypoints->head.next; cur != nullptr && count < max_waypoints; cur = cur->next)
     {
-        perm[i] = i;
+        stops[count] = cur->value;
+        perm[count] = count;
+        ++count;
     }
 
     route_cost best_cost = route_cost::unreachable();
     do
     {
-        const route_cost candidate = evaluate_permutation_cost(key_trees, waypoints, perm, destination);
+        const route_cost candidate = evaluate_permutation_cost(key_trees, stops, count, perm, destination);
         if (candidate < best_cost)
         {
             best_cost = candidate;
-            std::copy(perm, perm + waypoints.count, best_perm);
+            for (uint32_t i = 0u; i < count; ++i)
+            {
+                best_perm[i] = perm[i];
+            }
         }
-    } while (next_permutation(perm, perm + waypoints.count));
+    } while (next_permutation(perm, count));
 
     if (best_cost.is_unreachable())
     {
-        return std::nullopt;
+        return false;
     }
-    return ordered_waypoints::from_order(waypoints, best_perm);
+
+    out->count = count;
+    for (uint32_t i = 0u; i < count; ++i)
+    {
+        out->places[i] = stops[best_perm[i]];
+        out->tree_slots[i] = best_perm[i] + 1u;
+    }
+    return true;
 }
 
 } // namespace nav

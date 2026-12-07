@@ -3,28 +3,20 @@
 
 #include "nav/graph.hpp"
 
-#include <algorithm>
-
 namespace nav
 {
 
+/// 单源最短路径树：按顶点编号存放最小代价和前驱路段。
 struct shortest_path_tree
 {
-    place_id origin;
-    route_cost cost_to[max_places];
-    route_segment incoming[max_places];
-
-    static constexpr shortest_path_tree from_origin(place_id origin, uint32_t place_count) noexcept
-    {
-        shortest_path_tree tree{};
-        tree.origin = origin;
-        std::fill(tree.cost_to, tree.cost_to + place_count, route_cost::unreachable());
-        tree.cost_to[origin] = route_cost::zero();
-        return tree;
-    }
+    uint32_t place_count = 0u;
+    place_id origin = 0u;
+    route_cost *cost_to = nullptr;
+    route_segment *incoming = nullptr;
 };
 
-shortest_path_tree dijkstra_solve(const graph &network, place_id origin) noexcept;
+void dijkstra_solve(const graph *network, place_id origin, shortest_path_tree *out) noexcept;
+void spt_free(shortest_path_tree *tree) noexcept;
 
 } // namespace nav
 

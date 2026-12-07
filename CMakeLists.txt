@@ -36,9 +36,9 @@ function(nav_apply_strict_cxx_flags target_name)
 endfunction()
 
 set(nav_core_sources
-    core/src/domain/campus_catalog.cpp
     core/src/domain/edge_policy.cpp
     core/src/routing/dijkstra.cpp
+    core/src/routing/graph.cpp
     core/src/routing/graph_build.cpp
     core/src/routing/planner.cpp
     core/src/routing/waypoint_order.cpp
@@ -70,7 +70,6 @@ if(CMAKE_SYSTEM_PROCESSOR STREQUAL "wasm32")
         COMMAND "${_wasm_ld}"
             ${nav_wasm_linker_extra_flags}
             --no-entry
-            --export-dynamic
             --gc-sections
             --strip-debug
             -z

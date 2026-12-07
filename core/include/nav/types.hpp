@@ -1,18 +1,13 @@
 #ifndef nav_types_hpp
 #define nav_types_hpp
 
-#include "nav/algebra.hpp"
+#include <stdint.h>
 
 namespace nav
 {
 
-inline constexpr uint32_t max_places = 128u;
-inline constexpr uint32_t max_roads = 256u;
-inline constexpr uint32_t max_place_degree = 8u;
 inline constexpr uint32_t max_waypoints = 5u;
-inline constexpr uint32_t max_legs = max_waypoints + 1u;
-inline constexpr uint32_t max_path_edges_per_leg = max_places - 1u;
-inline constexpr uint32_t max_route_segments = max_legs * max_path_edges_per_leg;
+inline constexpr uint32_t invalid_place = UINT32_MAX;
 
 using place_id = uint32_t;
 using road_id = uint32_t;
@@ -30,42 +25,17 @@ struct directed_edge
     {
         return {to, from};
     }
-};
 
-enum class road_class : uint32_t
-{
-    minor_path = 0u,
-    main_avenue = 1u
-};
-
-enum class road_surface : uint32_t
-{
-    level = 0u,
-    stairs = 1u
-};
-
-enum class travel_mode : uint32_t
-{
-    walk = 0u,
-    bike = 1u
-};
-
-enum class route_preference : uint32_t
-{
-    shortest_distance = 0u,
-    accessible_smooth = 1u
-};
-
-enum class waypoint_order : uint32_t
-{
-    fixed = 0u,
-    optimal = 1u
+    constexpr bool operator==(directed_edge other) const noexcept
+    {
+        return from == other.from && to == other.to;
+    }
 };
 
 struct routing_policy
 {
-    travel_mode mode;
-    route_preference preference;
+    bool is_bike = false;
+    bool prefer_smooth = false;
 };
 
 struct road_info
@@ -73,8 +43,8 @@ struct road_info
     place_id from;
     place_id to;
     centimeters distance;
-    road_class kind;
-    road_surface surface;
+    bool is_main_avenue;
+    bool has_stairs;
     seconds fixed_delay;
 };
 
@@ -94,9 +64,6 @@ struct route_totals
     minutes waypoint_stop_time;
 };
 
-using waypoint_list = fixed_vec<place_id, max_waypoints>;
-using place_bitset = bitset<max_places>;
-
 /// 路径代价，比较时先看经过图书馆次数，次数相同再看权重。
 /// `UINT32_MAX` 表示不可达，因此 `<` 天然满足有限代价小于不可达。
 struct route_cost
@@ -108,6 +75,7 @@ struct route_cost
     {
         return {0u, 0u};
     }
+
     static constexpr route_cost unreachable() noexcept
     {
         return {UINT32_MAX, UINT32_MAX};

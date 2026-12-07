@@ -3,41 +3,20 @@
 
 #include "nav/dijkstra.hpp"
 
-#include <optional>
-
 namespace nav
 {
 
+/// 排序后的途经点及其对应的最短路树槽位（最多 `max_waypoints` 个）。
 struct ordered_waypoints
 {
-    waypoint_list places;
-    uint32_t tree_slots[max_waypoints];
-
-    static constexpr ordered_waypoints in_input_order(const waypoint_list &waypoints) noexcept
-    {
-        ordered_waypoints res{};
-        res.places = waypoints;
-        for (uint32_t i = 0u; i < waypoints.count; ++i)
-        {
-            res.tree_slots[i] = i + 1u;
-        }
-        return res;
-    }
-
-    static constexpr ordered_waypoints from_order(const waypoint_list &waypoints, const uint32_t *order) noexcept
-    {
-        ordered_waypoints res{};
-        for (uint32_t i = 0u; i < waypoints.count; ++i)
-        {
-            res.places.push(waypoints[order[i]]);
-            res.tree_slots[i] = order[i] + 1u;
-        }
-        return res;
-    }
+    uint32_t count = 0u;
+    place_id places[max_waypoints]{};
+    uint32_t tree_slots[max_waypoints]{};
 };
 
-std::optional<ordered_waypoints> optimize_waypoint_order(const shortest_path_tree *key_trees,
-                                                         const waypoint_list &waypoints, place_id destination) noexcept;
+void ordered_waypoints_from_input(const list<place_id> *waypoints, ordered_waypoints *out) noexcept;
+bool optimize_waypoint_order(const shortest_path_tree *key_trees, const list<place_id> *waypoints, place_id destination,
+                             ordered_waypoints *out) noexcept;
 
 } // namespace nav
 

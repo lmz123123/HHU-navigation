@@ -27,52 +27,72 @@
 namespace nav
 {
 
-/// 从 `origin` 跑 Dijkstra，求出到所有地点的最短路径树。
-///
-/// # Arguments
-/// - `network`: 可通行图。
-/// - `origin`: 起点。
-///
-/// # Returns
-/// 记录每个点最小代价和前驱路段的 `shortest_path_tree`。
-shortest_path_tree dijkstra_solve(const graph &network, place_id origin) noexcept
+void dijkstra_solve(const graph *network, place_id origin, shortest_path_tree *out) noexcept
 {
-    shortest_path_tree tree = shortest_path_tree::from_origin(origin, network.place_count);
-    bool visited[max_places]{};
+    const uint32_t n = network->place_count;
+    out->place_count = n;
+    out->origin = origin;
+    out->cost_to = nullptr;
+    out->incoming = nullptr;
 
-    // 节点最多 128 个，每轮直接扫一遍找 frontier 里最小的 u，不需要堆。
+    if (n == 0u)
+    {
+        return;
+    }
+
+    out->cost_to = new route_cost[n];
+    out->incoming = new route_segment[n]{};
+    auto *visited = new uint8_t[n]{};
+
+    for (uint32_t i = 0u; i < n; ++i)
+    {
+        out->cost_to[i] = route_cost::unreachable();
+    }
+    out->cost_to[origin] = route_cost::zero();
+
+    // 每轮扫一遍找 frontier 里最小的 u，直到 frontier 为空。
     for (;;)
     {
-        uint32_t u = max_places;
+        place_id u = invalid_place;
         route_cost best_cost = route_cost::unreachable();
-        for (uint32_t id = 0u; id < network.place_count; ++id)
+        for (uint32_t id = 0u; id < n; ++id)
         {
-            if (!visited[id] && tree.cost_to[id] < best_cost)
+            if (visited[id] == 0u && out->cost_to[id] < best_cost)
             {
-                best_cost = tree.cost_to[id];
+                best_cost = out->cost_to[id];
                 u = id;
             }
         }
-        if (u == max_places)
+        if (u == invalid_place)
         {
             break;
         }
 
-        visited[u] = true;
-        const auto &edges = network.outgoing[u];
-        for (uint32_t i = 0u; i < edges.count; ++i)
+        visited[u] = 1u;
+        for (const arc_node *node = network->head[u]; node != nullptr; node = node->next)
         {
-            const graph_arc &arc = edges[i];
-            const route_cost candidate = tree.cost_to[u] + arc.cost;
+            const graph_arc &arc = node->value;
+            const route_cost candidate = out->cost_to[u] + arc.cost;
             const place_id z = arc.segment.to;
-            if (candidate < tree.cost_to[z])
+            if (candidate < out->cost_to[z])
             {
-                tree.cost_to[z] = candidate;
-                tree.incoming[z] = arc.segment;
+                out->cost_to[z] = candidate;
+                out->incoming[z] = arc.segment;
             }
         }
     }
-    return tree;
+
+    delete[] visited;
+}
+
+void spt_free(shortest_path_tree *tree) noexcept
+{
+    delete[] tree->cost_to;
+    delete[] tree->incoming;
+    tree->place_count = 0u;
+    tree->origin = 0u;
+    tree->cost_to = nullptr;
+    tree->incoming = nullptr;
 }
 
 } // namespace nav

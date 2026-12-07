@@ -1,6 +1,6 @@
 # 河海大学常州校区校园导航
 
-常州校区地图浏览与路线规划应用，寻路核心用 Freestanding C++23（WASI sysroot，零运行时 import）编译为 WebAssembly，前端用 TypeScript + React。
+常州校区地图浏览与路线规划应用，寻路核心用裸 Freestanding C++23（零 sysroot、零标准库、零运行时 import）编译为 WebAssembly，前端用 TypeScript + React。
 
 ## 功能
 
@@ -22,7 +22,7 @@ ctest --preset native-debug
 
 ### 编译 WebAssembly
 
-需要支持 `wasm32-wasip1` 的 `clang++`、WASI sysroot（如 `wasi-libc` + `wasi-libc++`，默认 `/usr/share/wasi-sysroot`，可通过 `-DCMAKE_SYSROOT=...` 指定）和 `wasm-ld`（或 `rust-lld`），产物会输出到 `web/public/wasm/campus_nav.wasm`：
+需要支持 `wasm32-unknown-unknown` 的 `clang++` 和 `wasm-ld`（或 `rust-lld`），无需任何 WASI sysroot 或标准库，产物会输出到 `web/public/wasm/campus_nav.wasm`：
 
 ```bash
 cmake --preset wasm32-release
