@@ -22,6 +22,6 @@ struct shortest_path_tree {
 
 shortest_path_tree dijkstra_solve(const graph &network, place_id origin) noexcept;
 
-} // namespace nav
+}
 
 #endif

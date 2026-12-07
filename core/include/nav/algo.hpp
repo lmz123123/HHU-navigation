@@ -29,19 +29,10 @@ template <typename t> constexpr void reverse(t *first, t *last) noexcept {
   }
 }
 
-/// 把 `[first, last)` 原地推进到下一个字典序排列（同标准库 `next_permutation`）。
-///
-/// # Arguments
-/// - `first`: 序列起始指针。
-/// - `last`: 序列尾后指针。
-///
-/// # Returns
-/// 还有下一个排列返回 `true`，已经是最后一个返回 `false`。
 template <typename t> constexpr bool next_permutation(t *first, t *last) noexcept {
   if (last - first < 2)
     return false;
 
-  // 从右往左找第一个比右边小的位置，找不到说明已经是最后一个排列。
   t *pivot = last - 2;
   while (*pivot >= *(pivot + 1)) {
     if (pivot == first)
@@ -49,7 +40,6 @@ template <typename t> constexpr bool next_permutation(t *first, t *last) noexcep
     --pivot;
   }
 
-  // 在右边找比它大的最小元素交换，再把后面的部分翻转成递增。
   t *successor = last - 1;
   while (*successor <= *pivot) {
     --successor;
@@ -59,6 +49,6 @@ template <typename t> constexpr bool next_permutation(t *first, t *last) noexcep
   return true;
 }
 
-} // namespace nav
+}
 
 #endif

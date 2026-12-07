@@ -1,4 +1,3 @@
-# Freestanding WebAssembly (wasm32) C++20 toolchain without STL using Clang + wasm-ld.
 set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR wasm32)
 

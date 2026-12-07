@@ -1,6 +1,5 @@
 #include "wasm_abi.hpp"
 
-// 编译期检查跨 WASM 边界的结构体大小和字段偏移，要和前端 codec.ts 对得上。
 static_assert(__is_standard_layout(nav::map_load_outcome) && __is_trivially_copyable(nav::map_load_outcome));
 static_assert(__is_standard_layout(nav::plan_request) && __is_trivially_copyable(nav::plan_request));
 static_assert(__is_standard_layout(nav::plan_outcome) && __is_trivially_copyable(nav::plan_outcome));
@@ -24,7 +23,7 @@ struct {
   nav::plan_outcome plan_outcome;
 } wasm_arena;
 
-} // namespace
+}
 
 extern "C" {
 
@@ -36,13 +35,6 @@ nav_wasm_export("nav_wasm_map_buffer_cap") uint32_t nav_wasm_map_buffer_cap(void
   return nav::wasm_map_buffer_capacity;
 }
 
-/// 解析 `map_buffer` 前 `byte_length` 字节里的校园 JSON 并加载进静态目录。
-///
-/// # Arguments
-/// - `byte_length`: 前端写进 `map_buffer` 的 UTF-8 JSON 字节数。
-///
-/// # Returns
-/// 指向静态结果槽 `map_load_outcome` 的指针。
 nav_wasm_export("nav_wasm_load_map") const nav::map_load_outcome *nav_wasm_load_map(uint32_t byte_length) {
   if (byte_length > nav::wasm_map_buffer_capacity) {
     wasm_arena.catalog = {};
@@ -58,13 +50,8 @@ nav_wasm_export("nav_wasm_plan_request_ptr") nav::plan_request *nav_wasm_plan_re
   return &wasm_arena.plan_request;
 }
 
-/// 按静态请求槽里的参数执行一次路线规划，结果写进静态结果槽。
-///
-/// # Returns
-/// 指向静态结果槽 `plan_outcome` 的指针。
 nav_wasm_export("nav_wasm_plan_execute") const nav::plan_outcome *nav_wasm_plan_execute(void) {
   wasm_arena.plan_outcome = nav::plan_route(wasm_arena.catalog, wasm_arena.plan_request);
   return &wasm_arena.plan_outcome;
 }
-
-} // extern "C"
+}

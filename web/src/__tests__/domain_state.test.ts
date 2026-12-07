@@ -65,18 +65,15 @@ describe("domain state reducer and formatters", () => {
     expect(has_closure(state.closures, pid(0), pid(5))).toBe(true);
     expect(has_closure(state.closures, pid(5), pid(0))).toBe(false);
 
-    /* switching road resets direction to both and clears feedback */
     state = reduce_navigation_state(state, { type: "select_road", road_id: rid(1), toggle_highlight: true }).state;
     expect(state.highlight_selected_road).toBe(true);
     expect(state.closure_direction).toBe("both");
     expect(state.road_feedback).toBe("");
 
-    /* clicking same road again turns off highlight while keeping selected_road */
     state = reduce_navigation_state(state, { type: "select_road", road_id: rid(1), toggle_highlight: true }).state;
     expect(state.highlight_selected_road).toBe(false);
     expect(state.selected_road).toBe(rid(1));
 
-    /* reset clears start, end, and active query while retaining waypoints and closures */
     state = reduce_navigation_state(state, { type: "reset_query" }).state;
     expect(state.start).toBeNull();
     expect(state.end).toBeNull();
@@ -84,7 +81,6 @@ describe("domain state reducer and formatters", () => {
     expect(state.waypoints).toEqual([pid(4)]);
     expect(has_closure(state.closures, pid(0), pid(5))).toBe(true);
 
-    /* swap endpoints and remove individual closure edge */
     state = reduce_navigation_state(state, { type: "set_start", place: pid(1) }).state;
     state = reduce_navigation_state(state, { type: "set_end", place: pid(2) }).state;
     state = reduce_navigation_state(state, { type: "swap_endpoints" }).state;

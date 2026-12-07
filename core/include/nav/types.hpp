@@ -75,8 +75,6 @@ struct route_totals {
 using waypoint_list = fixed_vec<place_id, max_waypoints>;
 using place_bitset = bitset<max_places>;
 
-/// 路径代价，比较时先看经过图书馆次数，次数相同再看权重。
-/// `UINT32_MAX` 表示不可达，因此 `<` 天然满足有限代价小于不可达。
 struct route_cost {
   uint32_t library_visits;
   route_weight weight;
@@ -106,6 +104,6 @@ struct edge_metrics {
   route_cost cost;
 };
 
-} // namespace nav
+}
 
 #endif

@@ -5,7 +5,6 @@
 
 namespace nav {
 
-/// 图里的有向边。建图时已经过滤掉禁行边，放进来的边都能走。
 struct graph_arc {
   route_segment segment;
   route_cost cost;
@@ -22,6 +21,6 @@ option<edge_metrics> evaluate_edge(const road_info &road, directed_edge edge, op
 graph build_graph(const campus_catalog &catalog, routing_policy policy,
                   const place_bitset (&blocked)[max_places]) noexcept;
 
-} // namespace nav
+}
 
 #endif

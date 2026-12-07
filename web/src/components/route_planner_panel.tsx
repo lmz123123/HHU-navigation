@@ -60,7 +60,6 @@ function render_route_planner_panel(props: {
         </Tooltip>
       </Flex>
 
-      {/* 起 → 途经点 → 终 垂直连通输入区 */}
       <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: 10 }}>
         <Flex align="stretch" gap={8}>
           <Flex vertical gap={8} flex={1} style={{ minWidth: 0 }}>

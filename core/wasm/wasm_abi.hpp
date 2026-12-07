@@ -14,7 +14,7 @@ namespace nav {
 inline constexpr uint32_t wasm_abi_version = 8u;
 inline constexpr uint32_t wasm_map_buffer_capacity = 65536u;
 
-} // namespace nav
+}
 
 extern "C" {
 
@@ -26,7 +26,6 @@ const nav::map_load_outcome *nav_wasm_load_map(uint32_t byte_length);
 
 nav::plan_request *nav_wasm_plan_request_ptr(void);
 const nav::plan_outcome *nav_wasm_plan_execute(void);
-
-} // extern "C"
+}
 
 #endif

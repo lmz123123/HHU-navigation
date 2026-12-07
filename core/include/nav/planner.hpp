@@ -5,8 +5,6 @@
 
 namespace nav {
 
-/// 路线规划请求（不含指针，直接放进 WASM 线性内存供前端填写）。
-/// `blocked[u]` 的第 `v` 位为 1 表示有向边 `u -> v` 临时封路。
 struct plan_request {
   place_id start;
   place_id end;
@@ -34,6 +32,6 @@ using plan_outcome = expected<planned_route, plan_failure>;
 
 plan_outcome plan_route(const campus_catalog &catalog, const plan_request &request) noexcept;
 
-} // namespace nav
+}
 
 #endif

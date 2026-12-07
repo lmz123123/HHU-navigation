@@ -22,7 +22,7 @@ describe("wasm navigation engine integration", () => {
   });
 
   it("loads unified campus.json into unchanged wasm and resolves POIs and multi-entrance areas", () => {
-    expect(engine.catalog.places).toHaveLength(130); // 127 graph nodes + 3 multi-entrance areas
+    expect(engine.catalog.places).toHaveLength(130);
     expect(engine.catalog.places.filter((p) => !p.is_junction)).toHaveLength(52);
     expect(engine.catalog.roads).toHaveLength(186);
     expect(engine.geometry.places).toHaveLength(130);
@@ -52,7 +52,6 @@ describe("wasm navigation engine integration", () => {
     const lib = engine.find_place("图书馆")!;
     const s_stadium = engine.find_place("南体育场（10号）")!;
 
-    // 西门 -> 南体育场：直接走严学路到北口（1段路，不绕东门）
     const w_to_stadium = engine.plan_route({
       start: wgate,
       end: s_stadium,
@@ -65,10 +64,9 @@ describe("wasm navigation engine integration", () => {
     expect(w_to_stadium.tag).toBe("ok");
     if (w_to_stadium.tag === "ok") {
       expect(w_to_stadium.value.segments).toHaveLength(1);
-      expect(w_to_stadium.value.segments[0]!.to).toBe(pid(103)); // 严学路·南体育场北口
+      expect(w_to_stadium.value.segments[0]!.to).toBe(pid(103));
     }
 
-    // 封掉西门->南体育场北口后，自动改走南口
     const w_to_stadium_blocked = engine.plan_route({
       start: wgate,
       end: s_stadium,
@@ -81,10 +79,9 @@ describe("wasm navigation engine integration", () => {
     expect(w_to_stadium_blocked.tag).toBe("ok");
     if (w_to_stadium_blocked.tag === "ok") {
       const last_to = w_to_stadium_blocked.value.segments.at(-1)!.to;
-      expect(last_to).toBe(pid(111)); // 外环南路·南体育场南口
+      expect(last_to).toBe(pid(111));
     }
 
-    // 体育馆 -> 南体育场：走东广场口；南区球场 -> 南体育场：走南口
     const gym_to_stadium = engine.plan_route({
       start: gym,
       end: s_stadium,
@@ -107,7 +104,6 @@ describe("wasm navigation engine integration", () => {
     });
     expect(courts_to_stadium.tag === "ok" && courts_to_stadium.value.segments.at(-1)!.to === pid(111)).toBe(true);
 
-    // 骑行到图书馆：从北门进北广场、从南门进南广场；北门骑行到南门不穿图书馆广场
     const n_bike_lib = engine.plan_route({
       start: ngate,
       end: lib,
@@ -153,7 +149,6 @@ describe("wasm navigation engine integration", () => {
     const canteen1 = engine.find_place("一食堂")!;
     const canteen2 = engine.find_place("二食堂")!;
 
-    // 极端组合：同时经过 3 个多入口大场地 + 2 个食堂（36 次 WASM 调用）
     const five = engine.plan_route({
       start: pid(0),
       end: pid(3),

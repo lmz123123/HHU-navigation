@@ -16,9 +16,6 @@ export const map_initial_bounds: [lat_lng, lat_lng] = [[50, 110], [1230, 1460]];
 
 export const to_latlng = ([x, y]: point_2d): lat_lng => [image_height - y, x];
 
-/**
- * 把 `campus.json` 里的简化 SVG 多边形路径（M/L/H/V/Z）解析成 Leaflet 坐标环。
- */
 export function parse_shape_rings(shape: string): lat_lng[][] {
   const rings: lat_lng[][] = [];
   for (const sub of shape.split("Z")) {

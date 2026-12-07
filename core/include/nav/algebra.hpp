@@ -6,7 +6,6 @@
 
 namespace nav {
 
-/// 带类型标签的 `uint32_t`，用来在编译期区分不同语义的整数。
 template <typename tag> struct strong_u32 {
   uint32_t value;
 
@@ -20,7 +19,6 @@ template <typename tag> struct strong_u32 {
   }
 };
 
-/// 可选值，无堆分配。
 template <typename t> struct option {
   bool has_value;
   t val;
@@ -37,7 +35,6 @@ template <typename t> struct option {
 
 enum class expected_tag : uint32_t { ok = 0u, err = 1u };
 
-/// 标准布局的结果类型，保存成功值或错误码，可以直接从 WASM 返回。
 template <typename t, typename e> struct expected {
   expected_tag tag;
   union {
@@ -64,7 +61,6 @@ template <typename t, typename e> struct expected {
   constexpr e error() const noexcept { return payload.err; }
 };
 
-/// 标准布局的定容数组，不分配堆内存，可以直接跨 WASM 共享。
 template <typename t, uint32_t capacity> struct fixed_vec {
   uint32_t count;
   t items[capacity];
@@ -79,7 +75,6 @@ template <typename t, uint32_t capacity> struct fixed_vec {
   constexpr t *end() noexcept { return items + count; }
 };
 
-/// 标准布局的定长位数组，按 32 位词分段，无 8 字节对齐填充。
 template <uint32_t bit_count> struct bitset {
   static constexpr uint32_t word_count = (bit_count + 31u) / 32u;
 
@@ -89,6 +84,6 @@ template <uint32_t bit_count> struct bitset {
   constexpr bool test(uint32_t index) const noexcept { return (words[index >> 5u] & (1u << (index & 31u))) != 0u; }
 };
 
-} // namespace nav
+}
 
 #endif

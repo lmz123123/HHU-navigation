@@ -32,7 +32,6 @@ bool is_number_tail(uint8_t ch) noexcept {
   return is_digit(ch) || ch == '.' || ch == 'e' || ch == 'E' || ch == '+' || ch == '-';
 }
 
-/// 逐字节扫描 JSON，只把导航需要的字段填进结构体，名称和地图几何等前端字段直接跳过。
 struct json_cursor {
   const uint8_t *data;
   size_t length;
@@ -74,7 +73,7 @@ struct json_cursor {
     if (pos >= length || !is_digit(data[pos])) {
       return false;
     }
-    // JSON 不允许数字带前导零（如 01）。
+
     if (data[pos] == '0') {
       ++pos;
       if (pos < length && is_digit(data[pos])) {
@@ -86,7 +85,7 @@ struct json_cursor {
     uint32_t value = 0u;
     while (pos < length && is_digit(data[pos])) {
       const uint32_t digit = static_cast<uint32_t>(data[pos] - '0');
-      // 乘 10 之前检查 uint32_t 溢出。
+
       if (value > (UINT32_MAX - digit) / 10u) {
         return false;
       }
@@ -161,7 +160,6 @@ struct json_cursor {
     return true;
   }
 
-  // 解析 open 和 close 包裹的逗号分隔列表。允许空列表，拒绝尾逗号。
   template <typename step_fn> parse_error parse_delimited(uint8_t open, uint8_t close, step_fn step) noexcept {
     if (!consume(open)) {
       return parse_err(map_load_error::invalid_json);
@@ -193,13 +191,6 @@ struct json_cursor {
     });
   }
 
-  /// 跳过当前位置的一个完整 JSON 值（用来忽略前端字段）。
-  ///
-  /// # Arguments
-  /// - `depth`: 当前嵌套深度，超过 `max_skip_depth` 就报错。
-  ///
-  /// # Returns
-  /// 跳过成功返回 `none()`，否则返回 `invalid_json`。
   parse_error skip_value(uint32_t depth) noexcept {
     if (depth >= max_skip_depth)
       return parse_err(map_load_error::invalid_json);
@@ -292,13 +283,6 @@ parse_error parse_road(json_cursor &cur, campus_catalog &catalog) noexcept {
   return no_error;
 }
 
-/// 校验解析出来的路网数据是否合法（非空地点表，无越界端点，无自环和重边，距离和度数在上限内）。
-///
-/// # Arguments
-/// - `catalog`: 解析出来的地图数据。
-///
-/// # Returns
-/// 全部满足返回 `true`。
 bool validate_topology(const campus_catalog &catalog) noexcept {
   const uint32_t place_count = catalog.place_stops.count;
   if (place_count == 0u) {
@@ -308,7 +292,6 @@ bool validate_topology(const campus_catalog &catalog) noexcept {
     return false;
   }
 
-  // seen[u] 的第 v 位记录 (u, v) 是否出现过（防重边），degree 统计每个点连了几条路。
   uint32_t degree[max_places]{};
   place_bitset seen[max_places]{};
   for (const auto &road : catalog.roads) {
@@ -378,17 +361,8 @@ parse_error parse_root(json_cursor &cur, campus_catalog &catalog) noexcept {
   return no_error;
 }
 
-} // namespace
+}
 
-/// 解析校园 JSON 并校验路网，填入 `out_catalog`。出错时清空 `out_catalog`。
-///
-/// # Arguments
-/// - `utf8_json`: UTF-8 JSON 字节指针。
-/// - `byte_length`: JSON 字节长度。
-/// - `out_catalog`: 输出目录。
-///
-/// # Returns
-/// 成功返回地点数和道路数，失败返回对应的错误码。
 map_load_outcome parse_campus_json(const uint8_t *utf8_json, size_t byte_length, campus_catalog &out_catalog) noexcept {
   out_catalog = {};
   if (utf8_json == nullptr || byte_length == 0u) {
@@ -396,7 +370,7 @@ map_load_outcome parse_campus_json(const uint8_t *utf8_json, size_t byte_length,
   }
 
   json_cursor cur{utf8_json, byte_length, 0u};
-  // 哪一步失败都清空 out_catalog，不留半截数据。
+
   if (const auto err = parse_root(cur, out_catalog); err.is_some()) {
     out_catalog = {};
     return map_load_outcome::make_err(err.value());
@@ -404,4 +378,4 @@ map_load_outcome parse_campus_json(const uint8_t *utf8_json, size_t byte_length,
   return map_load_outcome::make_ok({out_catalog.place_stops.count, out_catalog.roads.count});
 }
 
-} // namespace nav
+}

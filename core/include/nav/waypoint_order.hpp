@@ -31,6 +31,6 @@ struct ordered_waypoints {
 option<ordered_waypoints> optimize_waypoint_order(const shortest_path_tree *key_trees, const waypoint_list &waypoints,
                                                   place_id destination) noexcept;
 
-} // namespace nav
+}
 
 #endif

@@ -166,7 +166,6 @@ void test_waypoints_closures_and_errors() {
   test_expect(five_out.value().totals.waypoint_stop_time.value == 90u);
   test_expect(five_out.value().ordered_waypoints.count == 5u);
 
-  // 覆盖 >= 96 的节点 ID，验证 128 位封路位图的最高 32 位词。
   auto one_way = make_basic_request(125u, 126u, nav::travel_mode::walk, nav::route_preference::shortest_distance);
   one_way.blocked[125u].set(126u);
   test_expect(nav::plan_route(test_catalog, one_way).value().segments.count > 1u);
@@ -206,7 +205,7 @@ void test_wasm_abi_roundtrip() {
   test_expect(res->is_ok() && res->value().segments.count > 0u);
 }
 
-} // namespace
+}
 
 int main() {
   test_run(load_campus_json_fixture);
