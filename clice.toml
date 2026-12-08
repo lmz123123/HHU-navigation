@@ -1,2 +1,2 @@
 [[rules]]
-compile_commands = ["build/native-debug", "build/native-release", "build/wasm32-release"]
+compile_commands = ["target"]
