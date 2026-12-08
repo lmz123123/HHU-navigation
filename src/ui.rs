@@ -1,3 +1,5 @@
+// 通用 UI 组件与主题初始化：色板、悬浮卡片、可搜索下拉框和中文字体加载。
+
 pub mod canvas;
 pub mod panel;
 
@@ -15,6 +17,7 @@ pub const SLATE_600: Color32 = Color32::from_rgb(71, 85, 105);
 pub const SLATE_500: Color32 = Color32::from_rgb(100, 116, 139);
 pub const SLATE_400: Color32 = Color32::from_rgb(148, 163, 184);
 
+// 按字形实际墨迹包围盒居中，避免不同字体基线偏移导致符号偏心。
 pub fn draw_centered_glyph(p: &egui::Painter, center: Pos2, text: &str, size: f32, color: Color32) {
     let g = p.layout_no_wrap(text.to_owned(), FontId::proportional(size), color);
     let ink = if g.mesh_bounds.is_positive() { g.mesh_bounds.center().to_vec2() } else { g.size() * 0.5 };
@@ -54,6 +57,7 @@ pub fn select_box(ui: &mut egui::Ui, size: Vec2, open: bool, text: &str, muted: 
     resp
 }
 
+// 带实时关键词过滤的滚动选项列表，供选地点和选路段复用。
 pub fn searchable_list<T: Copy>(ui: &mut egui::Ui, q: &mut String, hint: &str, h: f32, items: Vec<(T, String, bool)>) -> Option<T> {
     let mut picked = None;
     tinted_box(Color32::WHITE, Color32::from_rgb(203, 213, 225), 6).show(ui, |ui| {
@@ -73,6 +77,7 @@ pub fn searchable_list<T: Copy>(ui: &mut egui::Ui, q: &mut String, hint: &str, h
     picked
 }
 
+// 切浅色主题并按常见路径或 fc-match 查找系统中文字体注入 egui。
 pub fn setup_style_and_font(ctx: &egui::Context) {
     let mut v = egui::Visuals::light();
     (v.selection.bg_fill, v.selection.stroke) = (TEAL, Stroke::new(1.0_f32, Color32::WHITE));

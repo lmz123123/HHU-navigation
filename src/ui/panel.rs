@@ -1,3 +1,5 @@
+// 悬浮面板与地图弹窗：路线规划页、道路管制页、右上图层工具栏、右下缩放钮及点击快捷卡。
+
 use crate::ffi::{MAX_WAYPOINTS, PlannedRoute};
 use crate::map::{fmt_dist, fmt_dur};
 use crate::state::{AppState, MapPopup, PanelTab, Picker, RouteState};
@@ -62,6 +64,7 @@ pub fn show_panels(ctx: &egui::Context, state: &mut AppState, vp: &mut MapViewpo
     show_popup(ctx, state, vp, map_rect);
 }
 
+// 路线规划页：出行方式、起终点与途经点编辑、自动最优开关以及结果卡片。
 fn show_plan_tab(ui: &mut egui::Ui, state: &mut AppState) {
     let mut changed = false;
     ui.horizontal(|ui| {
@@ -141,6 +144,7 @@ fn show_plan_tab(ui: &mut egui::Ui, state: &mut AppState) {
     }
 }
 
+// 道路管制页：选路查看通行状态、设置单双向封路及管理已封列表。
 fn show_closure_tab(ui: &mut egui::Ui, state: &mut AppState, inner_w: f32) {
     let open = state.picker == Some(Picker::Road);
     if select_box(ui, Vec2::new(inner_w, 28.0), open, &state.map.road_label(state.selected_road), false).clicked() {
@@ -182,6 +186,7 @@ fn show_closure_tab(ui: &mut egui::Ui, state: &mut AppState, inner_w: f32) {
     }
 }
 
+// 地图点击快捷弹窗：优先放点击点下方，空间不足翻到上方，并自动避开左侧悬浮面板。
 fn show_popup(ctx: &egui::Context, state: &mut AppState, vp: &MapViewport, map_rect: Rect) {
     let Some(popup) = state.popup else { return };
     let (anchor, inner_w, est_h) = match popup { MapPopup::Place(_, pt) => (pt, 240.0_f32, 82.0_f32), MapPopup::Road(_, pt) => (pt, 276.0_f32, 122.0_f32) };
@@ -220,6 +225,7 @@ fn show_popup(ctx: &egui::Context, state: &mut AppState, vp: &MapViewport, map_r
     if close { state.popup = None; }
 }
 
+// 双向全封时只高亮“恢复双向”，单向封路时高亮对应方向的按钮。
 fn road_closure_buttons(ui: &mut egui::Ui, state: &mut AppState, idx: usize) {
     let (from, to) = (state.map.roads[idx].from, state.map.roads[idx].to);
     let (fwd, rev) = (state.has_closure(from, to), state.has_closure(to, from));
@@ -277,6 +283,7 @@ fn place_dropdown(ui: &mut egui::Ui, state: &mut AppState) -> Option<u32> {
     searchable_list(ui, &mut state.query, "输入关键词筛选...", 135.0, items)
 }
 
+// 仅在至少选了起点或终点时可点，禁用态仍保留悬停提示。
 fn swap_btn(ui: &mut egui::Ui, enabled: bool) -> bool {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(26.0, 28.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     let fill = if enabled && resp.hovered() { Color32::from_rgb(226, 232, 240) } else { Color32::from_rgb(241, 245, 249) };
@@ -291,6 +298,7 @@ fn swap_btn(ui: &mut egui::Ui, enabled: bool) -> bool {
     resp.on_hover_text("交换起终点").clicked()
 }
 
+// 路线摘要卡与可折叠分段明细；“清除”会在当帧清空起终点，因此下方用 if let 防护。
 fn show_route_card(ui: &mut egui::Ui, state: &mut AppState, route: &PlannedRoute) {
     tinted_box(Color32::from_rgb(240, 253, 250), Color32::from_rgb(153, 246, 228), 10).show(ui, |ui| {
         ui.horizontal(|ui| {

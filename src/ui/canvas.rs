@@ -1,3 +1,5 @@
+// 地图画布：维护缩放平移视口，按底图 → 路网/封路 → 路线 → 建筑与标牌 → 悬停提示分层绘制。
+
 use crate::map::{fmt_dist, triangulate_poly};
 use crate::state::AppState;
 use crate::ui::{AMBER, GREEN, RED, TEAL, draw_centered_glyph};
@@ -38,6 +40,7 @@ impl MapViewport {
         self.fit_box(rect, min, max, left_inset);
     }
 
+    // 把包围盒缩放到可见区域内，并将中心向左微移半个侧栏宽度以避让左侧悬浮面板。
     fn fit_box(&mut self, rect: Rect, min: [f32; 2], max: [f32; 2], left_inset: f32) {
         let uw = (rect.width() - left_inset - 56.0).max(200.0);
         let uh = (rect.height() - 88.0).max(200.0);
@@ -58,6 +61,7 @@ pub fn show_map_canvas(
     let resp = ui.allocate_rect(rect, Sense::click_and_drag());
     if resp.dragged_by(egui::PointerButton::Primary) { vp.center -= resp.drag_delta() / vp.zoom; }
     if resp.double_clicked() { vp.reset(rect, left_inset); }
+    // 滚轮以鼠标所在地图坐标为锚点缩放，缩放前后指针下对应的地图点不变。
     if let Some(cur) = resp.hover_pos() {
         let scroll = ui.input(|i| i.smooth_scroll_delta.y);
         if scroll.abs() > 0.1 {
@@ -72,6 +76,7 @@ pub fn show_map_canvas(
     painter.rect_filled(rect, 0.0, Color32::from_rgb(226, 232, 240));
     painter.image(tex.id(), Rect::from_min_max(vp.to_screen(rect, [0.0, 0.0]), vp.to_screen(rect, [sz.x, sz.y])), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
 
+    // 路网与封路层：主路实线、小路虚线，单向封路在最长子段中点画红色方向箭头。
     for (idx, r) in map.roads.iter().enumerate() {
         let (fwd, rev) = (state.has_closure(r.from, r.to), state.has_closure(r.to, r.from));
         let (closed, sel) = (fwd || rev, state.highlighted_road() == Some(idx));
@@ -97,6 +102,7 @@ pub fn show_map_canvas(
         }
     }
 
+    // 规划路线层：先画宽白描边再画蓝线，在卫星底图上保持清晰对比。
     if let Some(r) = state.active_route() {
         let pts: Vec<Pos2> = map.route_polyline(r).into_iter().map(|p| vp.to_screen(rect, p)).collect();
         if pts.len() >= 2 {
@@ -105,6 +111,7 @@ pub fn show_map_canvas(
         }
     }
 
+    // 悬停命中优先地点再道路，并计算当前起终点和途经点角标。
     let wps = state.display_waypoints();
     let hover_pt = resp.hover_pos().map(|p| vp.to_map(rect, p));
     let hover_poi = hover_pt.and_then(|pt| map.hit_poi(pt, 12.0 / vp.zoom));
@@ -115,6 +122,7 @@ pub fn show_map_canvas(
         else { wps.iter().position(|&w| w == id).map(|i| (format!("{}", i + 1), AMBER)) }
     };
 
+    // 建筑轮廓层：选中或悬停时三角化半透明填充，普通地点在这里画圆点与地名标签。
     for &id in &map.poi_ids {
         let (place, badge, is_h) = (&map.places[id as usize], badge_of(id), hover_poi == Some(id));
         for poly in &place.polys {
@@ -141,6 +149,7 @@ pub fn show_map_canvas(
         }
     }
 
+    // 起终点与途经点水滴大头针单独后画，保证压在所有建筑轮廓和普通标签之上。
     for &id in &map.poi_ids {
         if let Some((text, color)) = badge_of(id) {
             let (place, pos) = (&map.places[id as usize], vp.to_screen(rect, map.places[id as usize].anchor));
@@ -157,6 +166,7 @@ pub fn show_map_canvas(
         }
     }
 
+    // 鼠标悬停提示条，坐标钳制在画布内避免越界。
     if let Some(cur) = resp.hover_pos() {
         let tip = hover_poi.map(|id| {
             let p = &map.places[id as usize];
@@ -172,6 +182,7 @@ pub fn show_map_canvas(
         }
     }
 
+    // 左键点击判定：地点优先于道路，点到空白处用于关闭弹窗和下拉框。
     let click = if resp.clicked_by(egui::PointerButton::Primary) && let Some(pos) = resp.interact_pointer_pos() {
         let pt = vp.to_map(rect, pos);
         if let Some(poi) = map.hit_poi(pt, 14.0 / vp.zoom) { MapClick::Poi(poi, map.places[poi as usize].anchor) }

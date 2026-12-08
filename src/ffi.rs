@@ -1,3 +1,5 @@
+// C++ 寻路核心的 FFI 边界：把切片打成 C 结构体传过去，拿回结果后拷贝进 Vec 并立即释放。
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct RoadEdge {
@@ -77,6 +79,7 @@ impl PlannedRoute {
     }
 }
 
+// 调一次 C++ 寻路并接管内存生命周期，保证无论可达与否都会调用 nav_free_route。
 pub fn plan_route(
     place_count: u32,
     edges: &[RoadEdge],
@@ -97,6 +100,7 @@ pub fn plan_route(
     };
     let mut raw = unsafe { nav_plan_route(&req) };
     let route = raw.reachable.then(|| {
+        // 无途经点时 C++ 返回空指针，不能直接传给 from_raw_parts。
         let ordered_waypoints = if raw.waypoint_count > 0 {
             unsafe { std::slice::from_raw_parts(raw.ordered_waypoints, raw.waypoint_count as usize) }.to_vec()
         } else {

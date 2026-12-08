@@ -1,3 +1,5 @@
+// 应用全局状态：保存起终点、途经点、出行策略、封路表以及当前面板和弹窗状态。
+
 use crate::ffi::{MAX_WAYPOINTS, PlanParams, PlannedRoute};
 use crate::map::CampusMap;
 
@@ -47,10 +49,12 @@ impl AppState {
         match &self.route { RouteState::Ready(r) => Some(r), _ => None }
     }
 
+    // 有规划结果时按优化后的途经顺序展示，否则按用户添加顺序。
     pub fn display_waypoints(&self) -> &[u32] {
         match &self.route { RouteState::Ready(r) => &r.ordered_waypoints, _ => &self.waypoints }
     }
 
+    // 起终点都选好后重新调用规划，任一缺失则回到空闲态。
     pub fn recompute(&mut self) {
         self.route = match self.start.zip(self.end) {
             None => RouteState::Idle,
@@ -65,6 +69,7 @@ impl AppState {
         };
     }
 
+    // 设起终点时把同地点从途经点里剔除，保证停靠点互不重复。
     pub fn set_endpoint(&mut self, is_start: bool, id: Option<u32>) {
         *(if is_start { &mut self.start } else { &mut self.end }) = id;
         if let Some(pid) = id { self.waypoints.retain(|&w| w != pid); }
@@ -72,6 +77,7 @@ impl AppState {
         self.recompute();
     }
 
+    // 统一去重、排除起终点并截断到途经点上限，再触发重算。
     pub fn set_waypoints(&mut self, next: Vec<u32>) {
         let mut out = Vec::new();
         for id in next {
@@ -90,6 +96,7 @@ impl AppState {
         else if matches!(self.popup, Some(MapPopup::Road(old, _)) if old != idx) { self.popup = None; }
     }
 
+    // 批量开启或解除指定有向边封路，保持列表有序后重算路线。
     pub fn set_edges(&mut self, edges: &[(u32, u32)], close: bool) {
         self.closures.retain(|e| !edges.contains(e));
         if close { self.closures.extend_from_slice(edges); self.closures.sort(); }

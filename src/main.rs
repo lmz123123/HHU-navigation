@@ -1,3 +1,5 @@
+// 程序入口：加载底图纹理，每帧串联地图画布、点击事件、视口聚焦与悬浮面板。
+
 mod ffi;
 mod map;
 mod state;
@@ -18,6 +20,7 @@ struct NavApp {
 
 impl eframe::App for NavApp {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        // 左侧面板展开时把居中区域往右让出面板宽度，避免路线被挡住。
         let left_inset = if self.state.panel_open { PLANNER_W + 18.0 } else { 0.0 };
         let (map_rect, click) = egui::CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
             show_map_canvas(ui, &mut self.vp, &self.tex, &self.state, left_inset)
@@ -28,6 +31,7 @@ impl eframe::App for NavApp {
             MapClick::Blank => (self.state.popup, self.state.picker) = (None, None),
             MapClick::None => {}
         }
+        // 面板里的“全图 / 聚焦”只置标志位，等拿到本帧画布区域后再执行视口调整。
         if std::mem::take(&mut self.state.pending_reset) { self.vp.reset(map_rect, left_inset); }
         if std::mem::take(&mut self.state.pending_focus) && let Some(r) = self.state.active_route() {
             self.vp.fit_points(map_rect, &self.state.map.route_polyline(r), left_inset);
