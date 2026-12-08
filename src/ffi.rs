@@ -74,7 +74,7 @@ unsafe extern "C" {
 pub const MAX_WAYPOINTS: usize = 5;
 
 impl PlannedRoute {
-    pub fn cost(&self) -> (u32, u32) {
+    pub fn routing_cost(&self) -> (u32, u32) {
         (self.lib_visits, self.weight)
     }
 }
@@ -86,7 +86,7 @@ pub fn plan_route(
     params: &PlanParams,
     waypoints: &[u32],
 ) -> Option<PlannedRoute> {
-    let req = PlanRequest {
+    let request = PlanRequest {
         place_count,
         edges: edges.as_ptr(),
         edge_count: edges.len() as u32,
@@ -98,23 +98,23 @@ pub fn plan_route(
         waypoints: waypoints.as_ptr(),
         waypoint_count: waypoints.len() as u32,
     };
-    let mut raw = unsafe { nav_plan_route(&req) };
-    let route = raw.reachable.then(|| {
+    let mut raw_result = unsafe { nav_plan_route(&request) };
+    let planned_route = raw_result.reachable.then(|| {
         // 无途经点时 C++ 返回空指针，不能直接传给 from_raw_parts。
-        let ordered_waypoints = if raw.waypoint_count > 0 {
-            unsafe { std::slice::from_raw_parts(raw.ordered_waypoints, raw.waypoint_count as usize) }.to_vec()
+        let ordered_waypoints = if raw_result.waypoint_count > 0 {
+            unsafe { std::slice::from_raw_parts(raw_result.ordered_waypoints, raw_result.waypoint_count as usize) }.to_vec()
         } else {
             Vec::new()
         };
-        let segments = unsafe { std::slice::from_raw_parts(raw.segments, raw.segment_count as usize) }.to_vec();
+        let segments = unsafe { std::slice::from_raw_parts(raw_result.segments, raw_result.segment_count as usize) }.to_vec();
         PlannedRoute {
-            lib_visits: raw.lib_visits,
-            weight: raw.weight,
+            lib_visits: raw_result.lib_visits,
+            weight: raw_result.weight,
             ordered_waypoints,
             segments,
             ..Default::default()
         }
     });
-    unsafe { nav_free_route(&mut raw) };
-    route
+    unsafe { nav_free_route(&mut raw_result) };
+    planned_route
 }

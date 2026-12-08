@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 eframe = "0.31"
+egui-phosphor = "0.9"
 geo = { version = "0.34", default-features = false, features = ["earcut"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 itertools = "0.15"
