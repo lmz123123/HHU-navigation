@@ -5,6 +5,7 @@ fn main() {
         "core/src/edge_policy.cpp",
         "core/src/dijkstra.cpp",
         "core/src/graph_build.cpp",
+        "core/src/name_search.cpp",
         "core/src/planner.cpp",
         "core/src/waypoint_order.cpp",
     ];

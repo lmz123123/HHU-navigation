@@ -4,28 +4,24 @@
 
 #include <algorithm>
 #include <memory>
-#include <vector>
 
 namespace nav
 {
 namespace
 {
 
-/// 从最短路树回溯出这一段的路线，追加到 `segments`（调用前已确保可达）。
-void append_leg(const shortest_path_tree &tree, place_id destination, std::vector<route_segment> &segments)
+/// 从最短路树倒推这一段的路段，头插到 `segments` 并返回新增段数（调用前已确保可达）。
+uint32_t prepend_leg(const shortest_path_tree &tree, place_id destination, list<route_segment> &segments) noexcept
 {
-    // 从终点沿 incoming 倒推回起点，头插进临时链表天然得到正向路段。
-    list<route_segment> leg{};
+    uint32_t count = 0u;
     for (place_id at = destination; at != tree.origin;)
     {
         const road_edge *edge = tree.incoming[at];
-        leg.push_front({edge->from, edge->to, edge->road});
+        segments.push_front({edge->from, edge->to, edge->road});
+        ++count;
         at = edge->from;
     }
-    for (const route_segment &seg : leg)
-    {
-        segments.push_back(seg);
-    }
+    return count;
 }
 
 } // namespace
@@ -69,10 +65,12 @@ extern "C"
             return {};
         }
 
-        std::vector<route_segment> segments{};
-        for (uint32_t i = 0u; i + 1u < stop_count; ++i)
+        // 从最后一段往前倒推头插进单向链表，天然得到整条正向路线。
+        list<route_segment> segments{};
+        uint32_t segment_count = 0u;
+        for (uint32_t i = stop_count - 1u; i-- > 0u;)
         {
-            append_leg(trees[stops[i]], stops[i + 1u], segments);
+            segment_count += prepend_leg(trees[stops[i]], stops[i + 1u], segments);
         }
 
         route_result out{};
@@ -85,8 +83,8 @@ extern "C"
             out.ordered_waypoints = new place_id[req->waypoint_count];
             std::copy_n(stops.get() + 1u, req->waypoint_count, out.ordered_waypoints);
         }
-        out.segment_count = static_cast<uint32_t>(segments.size());
-        out.segments = new route_segment[segments.size()];
+        out.segment_count = segment_count;
+        out.segments = new route_segment[segment_count];
         std::copy(segments.begin(), segments.end(), out.segments);
         return out;
     }
