@@ -188,7 +188,7 @@ fn draw_place_input_row(
 }
 
 fn show_place_dropdown(ui: &mut egui::Ui, nav: &NavigationState, picker: &mut PickerState) -> Option<u32> {
-    searchable_list(ui, &mut picker.search_query, "输入关键词筛选...", 135.0, |query| {
+    searchable_list(ui, &mut picker.search_query, "输入关键词筛选...", Some(135.0), |query| {
         nav.map.search_pois(query).into_iter().map(|place_id| (place_id, nav.map.place_name(place_id).to_owned(), false)).collect()
     })
 }

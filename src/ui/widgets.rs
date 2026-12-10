@@ -64,27 +64,31 @@ pub fn select_box(ui: &mut egui::Ui, size: Vec2, is_open: bool, text: &str, is_p
 }
 
 // 带搜索框的滚动选项列表，由调用方传入检索回调（对接 C++ 后缀平衡 BST）过滤并排序候选项。
+// 未指定最大高度时填满剩余空间。
 pub fn searchable_list<T: Copy>(
     ui: &mut egui::Ui,
     query: &mut String,
     hint: &str,
-    max_height: f32,
+    max_height: Option<f32>,
     search: impl FnOnce(&str) -> Vec<(T, String, bool)>,
 ) -> Option<T> {
     let mut picked_value = None;
     tinted_box(Color32::WHITE, Color32::from_rgb(203, 213, 225), 6).show(ui, |ui| {
         ui.add(egui::TextEdit::singleline(query).hint_text(hint).desired_width(f32::INFINITY));
         let matched_items = search(query);
-        egui::ScrollArea::vertical().max_height(max_height).show(ui, |ui| {
-            if matched_items.is_empty() {
-                ui.label(RichText::new("无匹配项").color(SLATE_400).size(12.0));
-            }
-            for (value, label, is_selected) in matched_items {
-                if ui.selectable_label(is_selected, label).clicked() {
-                    picked_value = Some(value);
+        egui::ScrollArea::vertical()
+            .max_height(max_height.unwrap_or(f32::INFINITY))
+            .auto_shrink([true, max_height.is_some()])
+            .show(ui, |ui| {
+                if matched_items.is_empty() {
+                    ui.label(RichText::new("无匹配项").color(SLATE_400).size(12.0));
                 }
-            }
-        });
+                for (value, label, is_selected) in matched_items {
+                    if ui.selectable_label(is_selected, label).clicked() {
+                        picked_value = Some(value);
+                    }
+                }
+            });
     });
     picked_value
 }

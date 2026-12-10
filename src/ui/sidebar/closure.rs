@@ -19,19 +19,18 @@ pub fn show(ui: &mut egui::Ui, nav: &NavigationState, picker: &mut PickerState) 
     });
     ui.add_space(6.0);
 
-    let is_road_picker_open = picker.is_open(Picker::Road);
     let selected_label = nav.selected_road_index.map(|index| nav.map.road_label(index));
     if select_box(
         ui,
         Vec2::new(ui.available_width(), 28.0),
-        is_road_picker_open,
+        picker.is_open(Picker::Road),
         selected_label.as_deref().unwrap_or("选择路段设置封路..."),
         selected_label.is_none(),
     ).clicked() {
         picker.toggle(Picker::Road);
     }
-    if is_road_picker_open {
-        let picked = searchable_list(ui, &mut picker.search_query, "搜索路段...", 150.0, |query| {
+    if picker.is_open(Picker::Road) {
+        let picked = searchable_list(ui, &mut picker.search_query, "搜索路段...", None, |query| {
             nav.map.search_roads(query).into_iter().map(|road_index| (
                 road_index,
                 format!("{}（{}）", nav.map.road_label(road_index), format_distance(nav.map.roads[road_index].distance_cm)),
